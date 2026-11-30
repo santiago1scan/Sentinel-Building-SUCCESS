@@ -13,6 +13,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics.alert_engine import BATTERY_LOW, ON_BATTERY_POWER, AlertEngine
@@ -89,16 +90,21 @@ class TelemetryService:
             return results
         heard_at = self.clock()
 
-        message = await self.message_repo.add(IngestMessage(
-            message_uid=telemetry.message_uid, building_code=telemetry.building_code,
-            message_type=str(getattr(telemetry.message_type, "value", telemetry.message_type)),
-            schema_version=telemetry.schema_version, sequence_number=telemetry.sequence_number,
-            priority=str(getattr(telemetry.priority, "value", telemetry.priority)),
-            quality=str(getattr(telemetry.quality, "value", telemetry.quality)),
-            transport=telemetry.transport, generated_at=telemetry.generated_at, sent_at=telemetry.sent_at,
-            window_start=telemetry.window.start, window_end=telemetry.window.end,
-            sample_count_bridge=telemetry.window.sample_count,
-        ))
+        try:
+            async with self.session.begin_nested():
+                message = await self.message_repo.add(IngestMessage(
+                    message_uid=telemetry.message_uid, building_code=telemetry.building_code,
+                    message_type=str(getattr(telemetry.message_type, "value", telemetry.message_type)),
+                    schema_version=telemetry.schema_version, sequence_number=telemetry.sequence_number,
+                    priority=str(getattr(telemetry.priority, "value", telemetry.priority)),
+                    quality=str(getattr(telemetry.quality, "value", telemetry.quality)),
+                    transport=telemetry.transport, generated_at=telemetry.generated_at, sent_at=telemetry.sent_at,
+                    window_start=telemetry.window.start, window_end=telemetry.window.end,
+                    sample_count_bridge=telemetry.window.sample_count,
+                ))
+        except IntegrityError:
+            results["duplicate"] = True
+            return results
 
         for bridge in telemetry.bridges:
             try:

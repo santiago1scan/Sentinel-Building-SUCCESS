@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from app.core.exceptions import NotFoundError, ServiceUnavailableError
 from app.repositories.building_repository import BuildingRepository
 from app.schemas.building import BuildingCreate, BuildingRead, BuildingUpdate
+from app.schemas.zone import ZoneRead
 
 
 class BuildingService:
@@ -49,12 +50,12 @@ class BuildingService:
         except Exception as e:
             raise ServiceUnavailableError(f"Failed to delete building: {e}") from e
 
-    async def get_zones(self, building_id: int) -> Sequence[BuildingRead]:
+    async def get_zones(self, building_id: int) -> Sequence[ZoneRead]:
         building = await self.repository.get(building_id)
         if not building:
             raise NotFoundError(f"Building with id {building_id} not found")
         try:
-            buildings = await self.repository.get_zones(building_id)
+            zones = await self.repository.get_zones(building_id)
         except Exception as e:
             raise ServiceUnavailableError(f"Failed to retrieve zones: {e}") from e
-        return [BuildingRead.model_validate(b) for b in buildings]
+        return [ZoneRead.model_validate(z) for z in zones]

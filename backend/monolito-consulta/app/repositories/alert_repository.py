@@ -41,7 +41,54 @@ class AlertRepository(BaseRepository[Alert, Alert, Alert]):
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
-    async def get_open_with_context(self) -> list[dict]:
+    async def get_filtered(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        building_id: int | None = None,
+        zone_id: int | None = None,
+        node_id: int | None = None,
+        start: datetime.datetime | None = None,
+        end: datetime.datetime | None = None,
+        status: str | None = None,
+        severity: str | None = None,
+    ) -> Sequence[Alert]:
+        """Get alerts filtered by location, time range, status and severity."""
+        stmt = select(Alert)
+        if building_id is not None or zone_id is not None:
+            stmt = stmt.join(Node, Node.node_id == Alert.node_id)
+        if building_id is not None:
+            stmt = stmt.join(Zone, Zone.zone_id == Node.zone_id).where(Zone.building_id == building_id)
+        if zone_id is not None:
+            stmt = stmt.where(Node.zone_id == zone_id)
+        if node_id is not None:
+            stmt = stmt.where(Alert.node_id == node_id)
+        if start is not None:
+            stmt = stmt.where(Alert.started_at >= start)
+        if end is not None:
+            stmt = stmt.where(Alert.started_at <= end)
+        if status == "open":
+            stmt = stmt.where(Alert.ended_at.is_(None))
+        elif status == "closed":
+            stmt = stmt.where(Alert.ended_at.is_not(None))
+        elif status == "handled":
+            stmt = stmt.where(Alert.handled_by_user_id.is_not(None))
+        elif status == "unhandled":
+            stmt = stmt.where(Alert.handled_by_user_id.is_(None))
+        if severity is not None:
+            stmt = stmt.where(Alert.severity == severity)
+        stmt = stmt.order_by(Alert.started_at.desc()).offset(offset).limit(limit)
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
+
+    async def get_open_with_context(
+        self,
+        *,
+        building_id: int | None = None,
+        zone_id: int | None = None,
+        severity: str | None = None,
+    ) -> list[dict]:
         """Alerts the guard still has to see: not ended OR not handled (a short event that ended on its own
         stays until someone handles it). With floor, zone, node, sensor and the variable's normal range.
 
@@ -57,10 +104,16 @@ class AlertRepository(BaseRepository[Alert, Alert, Alert]):
             .outerjoin(Sensor, Sensor.sensor_id == Alert.sensor_id)
             .outerjoin(SensorMetric, SensorMetric.metric_id == Alert.metric_id)
             .where(or_(Alert.ended_at.is_(None), Alert.handled_by_user_id.is_(None)))
-            .order_by(case((Alert.severity == "emergencia", 0), (Alert.severity == "leve", 1),
-                           (Alert.alert_type == "out_of_range", 2), else_=3), Alert.deviation.desc(),
-                      Alert.started_at.desc())
         )
+        if building_id is not None:
+            stmt = stmt.where(Zone.building_id == building_id)
+        if zone_id is not None:
+            stmt = stmt.where(Node.zone_id == zone_id)
+        if severity is not None:
+            stmt = stmt.where(Alert.severity == severity)
+        stmt = stmt.order_by(case((Alert.severity == "emergencia", 0), (Alert.severity == "leve", 1),
+                                  (Alert.alert_type == "out_of_range", 2), else_=3), Alert.deviation.desc(),
+                             Alert.started_at.desc())
         rows = (await self.session.execute(stmt)).all()
         per_building = Counter(row[1] for row in rows)
         return [

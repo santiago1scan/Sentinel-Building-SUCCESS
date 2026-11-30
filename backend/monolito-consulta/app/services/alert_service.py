@@ -1,8 +1,15 @@
 """Alert service - Create, Read, Update operations."""
+import datetime
 from collections.abc import Sequence
 
 from app.repositories.alert_repository import AlertRepository
 from app.schemas.alert import AlertCreate, AlertRead, AlertUpdate, OpenAlert
+
+
+def _as_utc(value: datetime.datetime | None) -> datetime.datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=datetime.timezone.utc) if value.tzinfo is None else value.astimezone(datetime.timezone.utc)
 
 
 class AlertService:
@@ -17,8 +24,34 @@ class AlertService:
         alert = await self.repository.get(alert_id)
         return AlertRead.model_validate(alert) if alert else None
 
-    async def get_all(self, limit: int = 100, offset: int = 0) -> Sequence[AlertRead]:
-        alerts = await self.repository.get_all(limit=limit, offset=offset)
+    async def get_all(
+        self,
+        limit: int = 100,
+        offset: int = 0,
+        *,
+        building_id: int | None = None,
+        zone_id: int | None = None,
+        node_id: int | None = None,
+        start: datetime.datetime | None = None,
+        end: datetime.datetime | None = None,
+        status: str | None = None,
+        severity: str | None = None,
+    ) -> Sequence[AlertRead]:
+        start_utc = _as_utc(start)
+        end_utc = _as_utc(end)
+        if start_utc is not None and end_utc is not None and start_utc > end_utc:
+            raise ValueError("'from' must be earlier than or equal to 'to'")
+        alerts = await self.repository.get_filtered(
+            limit=limit,
+            offset=offset,
+            building_id=building_id,
+            zone_id=zone_id,
+            node_id=node_id,
+            start=start_utc,
+            end=end_utc,
+            status=status,
+            severity=severity,
+        )
         return [AlertRead.model_validate(a) for a in alerts]
 
     async def update(self, alert_id: int, alert_in: AlertUpdate) -> AlertRead | None:
@@ -44,9 +77,19 @@ class AlertService:
         alerts = await self.repository.get_unhandled()
         return [AlertRead.model_validate(a) for a in alerts]
 
-    async def get_open(self) -> list[OpenAlert]:
+    async def get_open(
+        self,
+        *,
+        building_id: int | None = None,
+        zone_id: int | None = None,
+        severity: str | None = None,
+    ) -> list[OpenAlert]:
         """What the guard sees, emergencies first and the biggest deviation on top."""
-        rows = await self.repository.get_open_with_context()
+        rows = await self.repository.get_open_with_context(
+            building_id=building_id,
+            zone_id=zone_id,
+            severity=severity,
+        )
         return [
             OpenAlert(**AlertRead.model_validate(row.pop("alert")).model_dump(), **row)
             for row in rows

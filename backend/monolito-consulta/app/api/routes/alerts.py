@@ -1,5 +1,7 @@
 """Alert routes - Create, Read, Update."""
+import datetime
 from collections.abc import Sequence
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -26,16 +28,41 @@ async def create_alert(
 async def list_alerts(
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
+    building_id: int | None = Query(None, ge=1),
+    zone_id: int | None = Query(None, ge=1),
+    node_id: int | None = Query(None, ge=1),
+    start: datetime.datetime | None = Query(None, alias="from", description="Start of time range (ISO-8601)"),
+    end: datetime.datetime | None = Query(None, alias="to", description="End of time range (ISO-8601)"),
+    status: Literal["open", "closed", "handled", "unhandled"] | None = Query(None),
+    severity: Literal["emergencia", "leve"] | None = Query(None),
     service: AlertService = Depends(get_alert_service),
 ):
-    return await service.get_all(limit=limit, offset=offset)
+    try:
+        return await service.get_all(
+            limit=limit,
+            offset=offset,
+            building_id=building_id,
+            zone_id=zone_id,
+            node_id=node_id,
+            start=start,
+            end=end,
+            status=status,
+            severity=severity,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 # Fixed paths go before "/{alert_id}"; declared after it they never match (unhandled answered 422 before).
 @router.get("/open", response_model=list[OpenAlert])
-async def list_open_alerts(service: AlertService = Depends(get_alert_service)):
+async def list_open_alerts(
+    building_id: int | None = Query(None, ge=1),
+    zone_id: int | None = Query(None, ge=1),
+    severity: Literal["emergencia", "leve"] | None = Query(None),
+    service: AlertService = Depends(get_alert_service),
+):
     """Open alerts with floor, zone, sensor and normal range; emergencies first, biggest deviation on top."""
-    return await service.get_open()
+    return await service.get_open(building_id=building_id, zone_id=zone_id, severity=severity)
 
 
 @router.get("/unhandled", response_model=Sequence[AlertRead])

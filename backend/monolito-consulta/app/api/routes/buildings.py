@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_building_service, get_floor_service
 from app.schemas.building import BuildingCreate, BuildingRead, BuildingUpdate
 from app.schemas.floor import FloorRead
+from app.schemas.zone import ZoneRead
 from app.services.building_service import BuildingService
 from app.services.floor_service import FloorService
 
@@ -54,7 +55,7 @@ async def delete_building(
     await service.delete(building_id)
 
 
-@router.get("/{building_id}/zones", response_model=Sequence[BuildingRead])
+@router.get("/{building_id}/zones", response_model=Sequence[ZoneRead])
 async def get_building_zones(
     building_id: int,
     service: BuildingService = Depends(get_building_service),

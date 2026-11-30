@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.api.auth import require_user
 from app.api.deps import get_authenticated_node, get_telemetry_service
 from app.models.node import Node
 from app.services.node_auth_service import NodeAuthService
@@ -33,7 +34,7 @@ async def process_telemetry_aggregate(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/node/{node_id}", response_model=dict)
+@router.get("/node/{node_id}", response_model=dict, dependencies=[Depends(require_user)])
 async def get_telemetry_by_node(
     node_id: int,
     limit: int = Query(100, ge=1, le=1000, description="Number of records to return"),
