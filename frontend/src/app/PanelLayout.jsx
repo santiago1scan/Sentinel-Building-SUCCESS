@@ -38,6 +38,9 @@ function buildingInfo(pathname) {
   if (/^\/panel\/builders\/\d+$/.test(pathname)) {
     return { title: "Edificio", subtitle: "Pisos y zonas del edificio" };
   }
+  if (/^\/panel\/nodes\/\d+\/alerts$/.test(pathname)) {
+    return { title: "Historial de alertas", subtitle: "Alertas registradas para el nodo" };
+  }
   return undefined;
 }
 

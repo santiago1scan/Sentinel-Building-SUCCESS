@@ -7,6 +7,7 @@ import HomePage from "./pages/HomePage/HomePage";
 import PanelPage from "./pages/PanelPage/PanelPage";
 import CreateBuildingPage from "./pages/CreateBuildingPage/CreateBuildingPage";
 import NodeDetailPage from "./pages/NodeDetailPage/NodeDetailPage";
+import NodeAlertsHistoryPage from "./pages/NodeAlertsHistoryPage/NodeAlertsHistoryPage";
 import BuildingDetailPage from "./pages/BuildingDetailPage/BuildingDetailPage";
 import EventsPage from "./pages/EventsPage/EventsPage";
 import HistoryPage from "./pages/HistoryPage/HistoryPage";
@@ -39,6 +40,7 @@ function App() {
           <Route path="panel/builders/create" element={<CreateBuildingPage />} />
           <Route path="panel/builders/:buildingId" element={<BuildingDetailPage />} />
           <Route path="panel/nodes/:nodeId" element={<NodeDetailPage />} />
+          <Route path="panel/nodes/:nodeId/alerts" element={<NodeAlertsHistoryPage />} />
           <Route path="edificios" element={<ModuleInProgress name="Edificios" />} />
           <Route path="zonas" element={<ModuleInProgress name="Zonas" />} />
           <Route path="nodos" element={<ModuleInProgress name="Nodos sensores" />} />

@@ -15,7 +15,7 @@ export const REFRESH_MS = 15_000;
  * parpadear). No pregunta mientras la pestaña está oculta y, al volver a verla, actualiza de
  * inmediato. Si un refresco falla conserva lo que ya mostraba; solo la primera carga muestra error.
  */
-export function useNodeDetail(nodeId) {
+export function useNodeDetail(nodeId, { includeReadings = true } = {}) {
   const [state, setState] = useState({ status: "loading" });
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export function useNodeDetail(nodeId) {
           nodesService.getById(nodeId),
           nodesService.listSensors(nodeId),
           nodesService.listConnectivityLogs(nodeId),
-          nodesService.listReceivedReadings(nodeId),
+          includeReadings ? nodesService.listReceivedReadings(nodeId) : Promise.resolve([]),
           sensorTypesService.list(),
         ]);
         if (active) setState({ status: "ready", nodeId, node, sensors, logs, readings, sensorTypes, now: Date.now() });
@@ -63,7 +63,7 @@ export function useNodeDetail(nodeId) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [nodeId]);
+  }, [nodeId, includeReadings]);
 
   return useMemo(() => {
     // Mientras llega el nodo nuevo tras cambiar de ruta, no se muestran los datos del anterior.

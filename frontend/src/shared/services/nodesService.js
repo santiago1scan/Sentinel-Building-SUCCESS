@@ -31,8 +31,15 @@ export const nodesService = {
     return httpClient.get(`/nodes/${nodeId}/connectivity-logs`);
   },
 
-  listReceivedReadings(nodeId) {
-    return httpClient.get(`/nodes/${nodeId}/received-readings`);
+  listReceivedReadings(nodeId, { sensorIds, since, limit } = {}) {
+    const params = {};
+    if (sensorIds?.length) params.sensor_id = sensorIds;
+    if (since) params.since = since;
+    if (limit != null) params.limit = limit;
+    if (Object.keys(params).length === 0) {
+      return httpClient.get(`/nodes/${nodeId}/received-readings`);
+    }
+    return httpClient.get(`/nodes/${nodeId}/received-readings`, { params });
   },
 
   update(nodeId, payload) {

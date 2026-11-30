@@ -53,7 +53,13 @@ function buildUrl(path, params, base = BASE_URL) {
 
   if (params) {
     Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== "") {
+      if (Array.isArray(value)) {
+        value.forEach((item) => {
+          if (item !== undefined && item !== null && item !== "") {
+            url.searchParams.append(key, item);
+          }
+        });
+      } else if (value !== undefined && value !== null && value !== "") {
         url.searchParams.set(key, value);
       }
     });

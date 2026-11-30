@@ -17,7 +17,7 @@ import styles from "./NodeDetailPage.module.css";
  */
 function NodeDetailPage() {
   const { nodeId } = useParams();
-  const detail = useNodeDetail(nodeId);
+  const detail = useNodeDetail(nodeId, { includeReadings: false });
   const { alerts, streamDown, handling, actionError, handleGroup } = useNodeAlerts(nodeId);
 
   const ready = detail.status === "ready";
@@ -73,12 +73,18 @@ function NodeDetailPage() {
       )}
 
       <SensorMetrics
+        nodeId={nodeId}
         readings={detail.readings}
         sensors={detail.sensors}
         sensorTypes={detail.sensorTypes}
         alerts={pending}
         now={detail.now}
       />
+      <div className={styles.historyAction}>
+        <Link to={`/panel/nodes/${nodeId}/alerts`} className={styles.historyButton}>
+          Historial de alertas
+        </Link>
+      </div>
       <SensorList sensors={detail.sensors} sensorTypes={detail.sensorTypes} />
       <ConnectivityHistory logs={detail.logs} now={detail.now} />
     </div>

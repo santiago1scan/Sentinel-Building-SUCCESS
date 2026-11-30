@@ -1,6 +1,6 @@
 .section {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   color: var(--text);
 }
 
@@ -15,6 +15,12 @@
 .title {
   margin: 0;
   font-size: 20px;
+}
+
+.subtitle {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: var(--text-muted);
 }
 
 .rangeGroup {
@@ -43,6 +49,82 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 16px;
+}
+
+.groups {
+  display: grid;
+  gap: 10px;
+}
+
+.accordion {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.accordionSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0.85rem 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.accordionSummary::-webkit-details-marker {
+  display: none;
+}
+
+.accordionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.groupIcon {
+  font-size: 2rem;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.accordionText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  line-height: 1.25;
+}
+
+.groupTitle {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.groupSub {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.chevron {
+  font-size: 1.5rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.accordion[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.accordionBody {
+  padding: 1rem;
 }
 
 .empty {
