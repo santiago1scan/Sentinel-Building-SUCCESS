@@ -13,6 +13,14 @@
 }
 
 .header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.heading {
   display: grid;
   gap: 2px;
 }
@@ -27,6 +35,62 @@
   color: var(--text-muted);
   font-size: 13px;
   font-weight: bold;
+}
+
+.planBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.planBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.planError {
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.planPreviewWrap {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.planSummary {
+  padding: 0.5rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--accent-text);
+}
+
+.planImg {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  background: var(--bg);
 }
 
 /* División en grilla por zonas: cada zona ocupa una columna y se acomodan según el ancho. */

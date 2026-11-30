@@ -29,4 +29,14 @@ export const buildingsService = {
   listZones(buildingId) {
     return httpClient.get(`/buildings/${buildingId}/zones`);
   },
+
+  uploadPhoto(buildingId, file) {
+    const form = new FormData();
+    form.append("file", file);
+    return httpClient.put(`/buildings/${buildingId}/photo`, form);
+  },
+
+  deletePhoto(buildingId) {
+    return httpClient.delete(`/buildings/${buildingId}/photo`);
+  },
 };

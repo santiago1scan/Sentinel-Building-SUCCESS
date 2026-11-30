@@ -13,4 +13,14 @@ export const floorsService = {
   create(payload) {
     return httpClient.post("/floors", payload);
   },
+
+  uploadFloorplan(floorId, file) {
+    const form = new FormData();
+    form.append("file", file);
+    return httpClient.put(`/floors/${floorId}/floorplan`, form);
+  },
+
+  deleteFloorplan(floorId) {
+    return httpClient.delete(`/floors/${floorId}/floorplan`);
+  },
 };

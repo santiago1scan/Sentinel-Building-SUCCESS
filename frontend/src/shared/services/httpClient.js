@@ -80,8 +80,9 @@ function buildUrl(path, params, base = BASE_URL) {
  * @param {AbortSignal} [options.signal]
  */
 export async function request(path, { method = "GET", params, body, signal, baseUrl = BASE_URL } = {}) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const baseHeaders = { Accept: "application/json" };
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     baseHeaders["Content-Type"] = "application/json";
   }
 
@@ -94,7 +95,7 @@ export async function request(path, { method = "GET", params, body, signal, base
   const response = await fetch(buildUrl(path, params, baseUrl), {
     method: context.method,
     headers: context.headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
     signal,
   });
 
@@ -112,9 +113,29 @@ export async function request(path, { method = "GET", params, body, signal, base
   return data;
 }
 
+/** Descarga un recurso binario (p. ej. imagen .jpg) pasando por los interceptores de autenticación. */
+export async function fetchBlob(path, { signal, baseUrl = BASE_URL } = {}) {
+  const context = await runRequestInterceptors({
+    method: "GET",
+    path,
+    headers: {},
+  });
+  const response = await fetch(buildUrl(path, undefined, baseUrl), {
+    method: context.method,
+    headers: context.headers,
+    signal,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(response.status, data);
+  }
+  return response.blob();
+}
+
 export const httpClient = {
   get: (path, options) => request(path, { ...options, method: "GET" }),
   post: (path, body, options) => request(path, { ...options, method: "POST", body }),
+  put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
   patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),
 };

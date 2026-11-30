@@ -6,7 +6,7 @@ import styles from "./FloorsGrid.module.css";
  * Pisos del edificio en una grilla. Cada piso es una FloorSection con sus zonas y los nodos de cada zona.
  * Las zonas sin piso van en una sección aparte. Los pisos van del sótano hacia arriba.
  */
-function FloorsGrid({ floors, zones, nodesByZone }) {
+function FloorsGrid({ floors, zones, nodesByZone, onFloorUpdated }) {
   const ordered = [...floors].sort((a, b) => a.level - b.level);
   const withoutFloor = zones.filter((zone) => zone.floor_id == null);
 
@@ -19,10 +19,12 @@ function FloorsGrid({ floors, zones, nodesByZone }) {
       {ordered.map((floor) => (
         <li key={floor.floor_id}>
           <FloorSection
+            floor={floor}
             title={floor.name}
             levelText={levelLabel(floor.level)}
             zones={zones.filter((zone) => zone.floor_id === floor.floor_id)}
             nodesByZone={nodesByZone}
+            onFloorUpdated={onFloorUpdated}
           />
         </li>
       ))}
