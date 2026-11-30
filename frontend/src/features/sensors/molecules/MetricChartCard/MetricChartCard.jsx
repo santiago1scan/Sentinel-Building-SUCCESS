@@ -7,7 +7,7 @@ const formatDate = (ms) => new Date(ms).toLocaleString("es");
  * Tarjeta de una métrica de un sensor: título, último valor, gráfica y la misma
  * información en tabla (vista alternativa para quien no ve la gráfica).
  */
-function MetricChartCard({ group }) {
+function MetricChartCard({ group, xRange = null }) {
   const metric = group.metric ?? null;
   const unit = metric?.unit ?? group.type?.default_unit ?? "";
   const sensorName = group.sensor?.code ?? `Sensor #${group.sensorId}`;
@@ -54,7 +54,7 @@ function MetricChartCard({ group }) {
         )}
       </header>
 
-      <LineChart series={group.series} unit={unit} band={band} title={`Lecturas de ${title}`} />
+      <LineChart series={group.series} unit={unit} band={band} xRange={xRange} title={`Lecturas de ${title}`} />
 
       <details className={styles.table}>
         <summary>Ver datos</summary>

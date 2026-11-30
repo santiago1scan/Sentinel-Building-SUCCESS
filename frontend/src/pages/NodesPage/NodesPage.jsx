@@ -3,7 +3,7 @@ import { nodesService } from "../../shared/services/nodesService";
 import { alertsService } from "../../shared/services/alertsService";
 import { sensorsService, sensorTypesService } from "../../shared/services/readingsService";
 import { buildCatalog, groupAlerts } from "../../features/nodes/alertGroups";
-import { applyAlert, isVisible } from "../../features/nodes/alertState";
+import { useAlertStream } from "../../features/nodes/hooks/useAlertStream";
 import TextInput from "../../shared/ui/atoms/inputs/TextInput";
 import SelectInput from "../../shared/ui/atoms/selects/SelectInput";
 import NodeCard from "../../shared/ui/molecules/nodes/NodeCard";
@@ -30,9 +30,7 @@ function NodesPage() {
   // Sensores y tipos con sus variables: ponen nombre a lo que está fuera de rango. Si no cargan,
   // las alertas se agrupan igual y se muestran con los ids.
   const [catalog, setCatalog] = useState(() => buildCatalog());
-  const [alerts, setAlerts] = useState({});
-  const [streamDown, setStreamDown] = useState(false);
-  const [alertsReady, setAlertsReady] = useState(false);
+  const { alerts, ready: alertsReady, streamDown, applyUpdate } = useAlertStream();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [reloadKey, setReloadKey] = useState(0);
@@ -41,50 +39,9 @@ function NodesPage() {
 
   useEffect(() => {
     let active = true;
-    let stopStream = () => {};
     let retryTimer = null;
 
-    function scheduleRetry() {
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => {
-        if (active) connect();
-      }, RETRY_MS);
-    }
-
-    function connect() {
-      // El stream manda primero todo el estado (alert...) y luego alerts_ready. Mientras llega,
-      // se arma una lista nueva; al terminar reemplaza la anterior, así que una alerta que se
-      // atendió o terminó mientras no había conexión no se queda como fantasma.
-      let ready = false;
-      const batch = {};
-
-      stopStream();
-      stopStream = alertsService.subscribeToAlerts({
-        onAlert: (alert) => {
-          if (!active) return;
-          if (!ready) {
-            if (isVisible(alert)) batch[alert.alert_id] = alert;
-            else delete batch[alert.alert_id];
-            return;
-          }
-          setStreamDown(false);
-          setAlerts((prev) => applyAlert(prev, alert));
-        },
-        onReady: () => {
-          if (!active) return;
-          ready = true;
-          setAlerts({ ...batch });
-          setStreamDown(false);
-          setAlertsReady(true);
-        },
-        onError: () => {
-          if (!active) return;
-          setStreamDown(true);
-          stopStream();
-          scheduleRetry();
-        },
-      });
-
+    function loadNodes() {
       Promise.all([
         nodesService.list(),
         sensorsService.list({ limit: 1000 }).catch(() => []),
@@ -99,15 +56,17 @@ function NodesPage() {
         .catch(() => {
           if (!active) return;
           setLoadState({ status: "error", error: "No pudimos cargar los nodos." });
-          scheduleRetry();
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (active) loadNodes();
+          }, RETRY_MS);
         });
     }
 
-    connect();
+    loadNodes();
 
     return () => {
       active = false;
-      stopStream();
       clearTimeout(retryTimer);
     };
   }, [reloadKey]);
@@ -118,8 +77,9 @@ function NodesPage() {
     setHandling((prev) => ({ ...prev, [group.key]: true }));
     const results = await Promise.allSettled(group.unhandled.map((alert) => alertsService.handle(alert.alert_id)));
     // Lo que sí se pudo atender se refleja ya; si algo falló, la categoría sigue pendiente.
-    setAlerts((prev) => results.reduce(
-      (next, result) => (result.status === "fulfilled" ? applyAlert(next, result.value) : next), prev));
+    results.forEach((result) => {
+      if (result.status === "fulfilled") applyUpdate(result.value);
+    });
     if (results.some((result) => result.status === "rejected")) {
       setActionError("No pudimos marcar la alerta como atendida. Intenta de nuevo.");
     }
@@ -132,7 +92,6 @@ function NodesPage() {
 
   function reload() {
     setLoadState({ status: "loading", error: "" });
-    setAlertsReady(false);
     setReloadKey((key) => key + 1);
   }
 

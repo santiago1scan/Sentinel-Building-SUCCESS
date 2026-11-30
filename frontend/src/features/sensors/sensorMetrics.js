@@ -8,6 +8,7 @@ export const AGGREGATION_LABEL = {
 };
 
 const AGGREGATION_ORDER = ["avg", "max", "min", "raw"];
+const LAST_PRIORITY = { raw: 3, avg: 2, max: 1, min: 0 };
 
 /**
  * Agrupa las lecturas por sensor y métrica. Cada grupo trae una serie por agregación
@@ -49,7 +50,10 @@ export function groupReadings(readings, sensors, sensorTypes) {
         label: AGGREGATION_LABEL[agg],
         points: group.byAggregation[agg].sort((a, b) => a.x - b.x),
       }));
-      const all = series.flatMap((s) => s.points).sort((a, b) => a.x - b.x);
+      const all = series
+        .flatMap((s) => s.points.map((p) => ({ ...p, agg: s.id })))
+        .sort((a, b) => a.x - b.x || (LAST_PRIORITY[a.agg] ?? 0) - (LAST_PRIORITY[b.agg] ?? 0));
+      const latest = all[all.length - 1];
       return {
         key: group.key,
         sensorId: group.sensorId,
@@ -61,7 +65,7 @@ export function groupReadings(readings, sensors, sensorTypes) {
         singleMetric: metricsPerSensor.get(group.sensorId) === 1,
         series,
         count: all.length,
-        last: all[all.length - 1] ?? null,
+        last: latest ? { x: latest.x, y: latest.y } : null,
       };
     })
     .sort((a, b) => a.sensorId - b.sensorId || (a.metricId ?? 0) - (b.metricId ?? 0));

@@ -38,6 +38,30 @@ describe("groupReadings", () => {
     expect(unknown.metric).toBeNull();
   });
 
+  it("en un mismo instante prefiere raw sobre avg y avg sobre max/min para el último valor", () => {
+    const t = "2026-11-16T10:30:00Z";
+    const summaryOnly = groupReadings(
+      [
+        { sensor_id: 1, metric_id: 5, aggregation: "min", measured_at: t, measured_value: "18" },
+        { sensor_id: 1, metric_id: 5, aggregation: "max", measured_at: t, measured_value: "30" },
+        { sensor_id: 1, metric_id: 5, aggregation: "avg", measured_at: t, measured_value: "24" },
+      ],
+      sensors,
+      types,
+    );
+    expect(summaryOnly[0].last.y).toBe(24);
+
+    const withRaw = groupReadings(
+      [
+        { sensor_id: 1, metric_id: 5, aggregation: "avg", measured_at: t, measured_value: "24" },
+        { sensor_id: 1, metric_id: 5, aggregation: "raw", measured_at: t, measured_value: "42" },
+      ],
+      sensors,
+      types,
+    );
+    expect(withRaw[0].last.y).toBe(42);
+  });
+
   it("tolera lecturas de un sensor desconocido", () => {
     const groups = groupReadings(
       [{ sensor_id: 9, metric_id: null, measured_at: "2026-11-16T10:00:00Z", measured_value: "1" }],

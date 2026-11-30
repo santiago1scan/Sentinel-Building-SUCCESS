@@ -1,14 +1,53 @@
 import { httpClient } from "./httpClient";
 import { ESCUCHA_URL, subscribeToStream } from "./eventStream";
 
-/** Servicio de alertas (/alerts). Lo usan dashboard y eventos. */
+function buildOptionalParams(entries) {
+  const params = {};
+  for (const [key, value] of entries) {
+    if (value !== undefined && value !== null && value !== "") {
+      params[key] = value;
+    }
+  }
+  return params;
+}
+
+/** Servicio de alertas (/alerts). Lo usan dashboard, eventos e historial. */
 export const alertsService = {
-  list({ limit = 100, offset = 0 } = {}) {
-    return httpClient.get("/alerts", { params: { limit, offset } });
+  list({
+    limit = 100,
+    offset = 0,
+    buildingId,
+    zoneId,
+    nodeId,
+    from,
+    to,
+    status,
+    severity,
+  } = {}) {
+    const params = buildOptionalParams([
+      ["limit", limit],
+      ["offset", offset],
+      ["building_id", buildingId],
+      ["zone_id", zoneId],
+      ["node_id", nodeId],
+      ["from", from],
+      ["to", to],
+      ["status", status],
+      ["severity", severity],
+    ]);
+    return httpClient.get("/alerts", { params });
   },
 
-  listOpen() {
-    return httpClient.get("/alerts/open");
+  listOpen({ buildingId, zoneId, severity } = {}) {
+    const params = buildOptionalParams([
+      ["building_id", buildingId],
+      ["zone_id", zoneId],
+      ["severity", severity],
+    ]);
+    if (Object.keys(params).length === 0) {
+      return httpClient.get("/alerts/open");
+    }
+    return httpClient.get("/alerts/open", { params });
   },
 
   listUnhandled() {

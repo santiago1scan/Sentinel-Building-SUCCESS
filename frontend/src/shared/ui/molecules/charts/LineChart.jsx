@@ -15,26 +15,29 @@ const SERIES_STYLE = {
 
 const formatTime = (ms) =>
   new Date(ms).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const formatHour = (ms) =>
+  new Date(ms).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 const formatNumber = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(2));
 
 /**
  * Gráfica de líneas genérica en SVG. `series` es una lista de { id, label, points: [{ x: ms, y }] }.
- * `band` ({ min, max }) sombrea el rango normal. Al pasar el cursor muestra el punto más cercano.
- * Con más de una serie muestra leyenda. `unit` solo se usa para rotular valores.
+ * `band` ({ min, max }) sombrea el rango normal. `xRange` ({ min, max }) fija la ventana del eje X.
+ * Al pasar el cursor muestra el punto más cercano. Con más de una serie muestra leyenda.
  */
-function LineChart({ series, unit = "", band = null, title }) {
+function LineChart({ series, unit = "", band = null, xRange = null, title }) {
   const titleId = useId();
   const [hover, setHover] = useState(null);
 
   const points = series.flatMap((s) => s.points);
   if (points.length === 0) return <p className={styles.empty}>Sin datos.</p>;
 
-  let xMin = Math.min(...points.map((p) => p.x));
-  let xMax = Math.max(...points.map((p) => p.x));
-  if (xMin === xMax) {
+  let xMin = xRange?.min ?? Math.min(...points.map((p) => p.x));
+  let xMax = xRange?.max ?? Math.max(...points.map((p) => p.x));
+  if (xMin >= xMax) {
     xMin -= 30 * 60_000;
     xMax += 30 * 60_000;
   }
+  const shortSpan = xMax - xMin <= 24 * 60 * 60_000;
   const ys = points.map((p) => p.y);
   if (band) ys.push(band.min ?? Infinity, band.max ?? -Infinity);
   let yMin = Math.min(...ys.filter(Number.isFinite));
@@ -91,7 +94,7 @@ function LineChart({ series, unit = "", band = null, title }) {
         ))}
         {xTicks.map((tick) => (
           <text key={tick} className={styles.tick} x={px(tick)} y={H - 8} textAnchor="middle">
-            {formatTime(tick)}
+            {shortSpan ? formatHour(tick) : formatTime(tick)}
           </text>
         ))}
 

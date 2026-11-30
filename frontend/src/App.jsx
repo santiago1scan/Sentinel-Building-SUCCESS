@@ -8,6 +8,8 @@ import PanelPage from "./pages/PanelPage/PanelPage";
 import CreateBuildingPage from "./pages/CreateBuildingPage/CreateBuildingPage";
 import NodeDetailPage from "./pages/NodeDetailPage/NodeDetailPage";
 import BuildingDetailPage from "./pages/BuildingDetailPage/BuildingDetailPage";
+import EventsPage from "./pages/EventsPage/EventsPage";
+import HistoryPage from "./pages/HistoryPage/HistoryPage";
 
 /** Marcador para las secciones que aún no tienen pantalla. */
 function ModuleInProgress({ name }) {
@@ -40,8 +42,8 @@ function App() {
           <Route path="edificios" element={<ModuleInProgress name="Edificios" />} />
           <Route path="zonas" element={<ModuleInProgress name="Zonas" />} />
           <Route path="nodos" element={<ModuleInProgress name="Nodos sensores" />} />
-          <Route path="eventos" element={<ModuleInProgress name="Eventos" />} />
-          <Route path="historial" element={<ModuleInProgress name="Historial" />} />
+          <Route path="eventos" element={<EventsPage />} />
+          <Route path="historial" element={<HistoryPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

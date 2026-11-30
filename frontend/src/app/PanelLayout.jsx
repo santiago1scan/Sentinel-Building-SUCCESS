@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from "react-router";
 import MainLayout from "../shared/ui/templates/MainLayout";
+import { AlertStreamProvider } from "../features/nodes/AlertStreamContext";
 
 const pageInfo = {
   "/panel": {
@@ -46,9 +47,11 @@ function PanelLayout() {
   const info = pageInfo[pathname] ?? buildingInfo(pathname) ?? pageInfo["/panel"];
 
   return (
-    <MainLayout title={info.title} subtitle={info.subtitle}>
-      <Outlet />
-    </MainLayout>
+    <AlertStreamProvider>
+      <MainLayout title={info.title} subtitle={info.subtitle}>
+        <Outlet />
+      </MainLayout>
+    </AlertStreamProvider>
   );
 }
 

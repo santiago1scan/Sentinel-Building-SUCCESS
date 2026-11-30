@@ -77,6 +77,7 @@ function NodeDetailPage() {
         sensors={detail.sensors}
         sensorTypes={detail.sensorTypes}
         alerts={pending}
+        now={detail.now}
       />
       <SensorList sensors={detail.sensors} sensorTypes={detail.sensorTypes} />
       <ConnectivityHistory logs={detail.logs} now={detail.now} />
