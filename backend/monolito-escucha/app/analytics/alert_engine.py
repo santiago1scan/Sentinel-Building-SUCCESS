@@ -140,6 +140,15 @@ class AlertEngine:
 
         if max_ is None or min_ is None:
             return
+        # Variables cuyo rango normal es un único valor fijo (p. ej. hot_pixels 0-0) son constantes por diseño.
+        if (
+            metric.normal_minimum is not None
+            and metric.normal_maximum is not None
+            and float(metric.normal_minimum) == float(metric.normal_maximum)
+        ):
+            await self._close_technical(SENSOR_STUCK, window_end, node_id=node_id, sensor_id=sensor_id,
+                                        metric_id=metric.metric_id)
+            return
         if max_ != min_:
             await self._close_technical(SENSOR_STUCK, window_end, node_id=node_id, sensor_id=sensor_id,
                                         metric_id=metric.metric_id)

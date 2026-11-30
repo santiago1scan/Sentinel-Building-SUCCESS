@@ -64,14 +64,14 @@ class SensorSimulator:
         abnormal = sensor_type in anomalies
         if sensor_type == "accelerometer":
             payload = {
-                "x_g": round(self.random.uniform(-0.02, 0.02) if not abnormal else self.random.uniform(-0.7, 0.7), 4),
-                "y_g": round(self.random.uniform(-0.02, 0.02) if not abnormal else self.random.uniform(-0.7, 0.7), 4),
-                "z_g": round(self.random.uniform(0.98, 1.02) if not abnormal else self.random.uniform(0.6, 1.6), 4),
-                "rms_g": round(self.random.uniform(0.001, 0.01) if not abnormal else self.random.uniform(0.25, 0.8), 4),
-                "frequency_hz": round(self.random.uniform(0.1, 1.0) if not abnormal else self.random.uniform(1, 8), 2),
+                "x_g": round(self.random.uniform(-0.008, 0.008) if not abnormal else self.random.uniform(-0.7, 0.7), 4),
+                "y_g": round(self.random.uniform(-0.008, 0.008) if not abnormal else self.random.uniform(-0.7, 0.7), 4),
+                "z_g": round(self.random.uniform(0.992, 1.008) if not abnormal else self.random.uniform(0.6, 1.6), 4),
+                "rms_g": round(self.random.uniform(0.001, 0.006) if not abnormal else self.random.uniform(0.25, 0.8), 4),
+                "frequency_hz": round(self.random.uniform(3.2, 3.8) if not abnormal else self.random.uniform(1, 8), 2),
             }
         elif sensor_type == "thermal_array":
-            matrix = [[round(self.random.uniform(23.5, 27.0), 2) for _ in range(8)] for _ in range(8)]
+            matrix = [[round(self.random.uniform(23.5, 25.0), 2) for _ in range(8)] for _ in range(8)]
             if abnormal:
                 for row, column in ((3, 3), (3, 4), (4, 3), (4, 4)):
                     matrix[row][column] = round(self.random.uniform(45, 60), 2)
@@ -85,14 +85,14 @@ class SensorSimulator:
         elif sensor_type == "gas_environmental":
             payload = {
                 "temperature_c": round(self.random.uniform(22, 27) if not abnormal else self.random.uniform(30, 42), 2),
-                "humidity_percent": round(self.random.uniform(45, 65) if not abnormal else self.random.uniform(70, 90), 2),
-                "pressure_hpa": round(self.random.uniform(995, 1020), 2),
-                "iaq_index": self.random.randint(20, 120) if not abnormal else self.random.randint(250, 500),
-                "tvoc_ppb": self.random.randint(50, 350) if not abnormal else self.random.randint(900, 3000),
+                "humidity_percent": round(self.random.uniform(75, 90) if not abnormal else self.random.uniform(70, 90), 2),
+                "pressure_hpa": round(self.random.uniform(820, 830), 2),
+                "iaq_index": self.random.randint(55, 95) if not abnormal else self.random.randint(250, 500),
+                "tvoc_ppb": self.random.randint(100, 450) if not abnormal else self.random.randint(900, 3000),
             }
         else:
-            voltage = self.random.uniform(11.8, 12.6) if not abnormal else self.random.uniform(10.2, 11.0)
-            current = self.random.uniform(650, 1000) if not abnormal else self.random.uniform(900, 1500)
+            voltage = self.random.uniform(11.2, 11.9) if not abnormal else self.random.uniform(10.2, 11.0)
+            current = self.random.uniform(350, 480) if not abnormal else self.random.uniform(900, 1500)
             payload = {
                 "bus_voltage_v": round(voltage, 3),
                 "current_ma": round(current, 2),
