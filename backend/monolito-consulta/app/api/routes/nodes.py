@@ -1,4 +1,5 @@
 """Node routes."""
+import datetime
 from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -102,6 +103,14 @@ async def get_node_connectivity_logs(
 @router.get("/{node_id}/received-readings", response_model=Sequence[ReadingRead])
 async def get_node_received_readings(
     node_id: int,
+    sensor_id: list[int] | None = Query(None),
+    since: datetime.datetime | None = Query(None),
+    limit: int = Query(1500, ge=1, le=5000),
     service: NodeService = Depends(get_node_service),
 ):
-    return await service.get_received_readings(node_id)
+    return await service.get_received_readings(
+        node_id,
+        sensor_ids=sensor_id,
+        since=since,
+        limit=limit,
+    )

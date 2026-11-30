@@ -96,10 +96,27 @@ class NodeService:
             raise ServiceUnavailableError(f"Failed to retrieve connectivity logs: {e}") from e
         return [ConnectivityLogRead.model_validate(log) for log in logs]
 
-    async def get_received_readings(self, node_id: int) -> Sequence[ReadingRead]:
+    async def get_received_readings(
+        self,
+        node_id: int,
+        *,
+        sensor_ids: Sequence[int] | None = None,
+        since: datetime.datetime | None = None,
+        limit: int = 1500,
+    ) -> Sequence[ReadingRead]:
         await self._ensure_exists(node_id)
+        since_utc = (
+            since.replace(tzinfo=datetime.timezone.utc)
+            if since is not None and since.tzinfo is None
+            else since
+        )
         try:
-            readings = await self.repository.get_received_readings(node_id)
+            readings = await self.repository.get_received_readings(
+                node_id,
+                sensor_ids=sensor_ids,
+                since=since_utc,
+                limit=limit,
+            )
         except Exception as e:
             raise ServiceUnavailableError(f"Failed to retrieve readings: {e}") from e
         return [ReadingRead.model_validate(r) for r in readings]

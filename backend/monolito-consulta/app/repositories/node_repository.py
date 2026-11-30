@@ -1,4 +1,5 @@
 """Node repository."""
+import datetime
 from collections.abc import Sequence
 
 from sqlalchemy import select
@@ -37,8 +38,20 @@ class NodeRepository(BaseRepository[Node, Node, Node]):
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
-    async def get_received_readings(self, node_id: int) -> Sequence[Reading]:
-        """Get readings received by the given node (the bridge that forwarded them)."""
+    async def get_received_readings(
+        self,
+        node_id: int,
+        *,
+        sensor_ids: Sequence[int] | None = None,
+        since: datetime.datetime | None = None,
+        limit: int = 1500,
+    ) -> Sequence[Reading]:
+        """Get recent readings received by the given node, optionally filtered by sensor and start time."""
         stmt = select(Reading).where(Reading.receiving_node_id == node_id)
+        if sensor_ids:
+            stmt = stmt.where(Reading.sensor_id.in_(sensor_ids))
+        if since is not None:
+            stmt = stmt.where(Reading.measured_at >= since)
+        stmt = stmt.order_by(Reading.measured_at.desc()).limit(limit)
         result = await self.session.execute(stmt)
         return result.scalars().all()
