@@ -1,6 +1,15 @@
 """Zone schemas."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class GridCell(BaseModel):
+    row: int = Field(..., ge=0, lt=100)
+    col: int = Field(..., ge=0, lt=100)
+
+
+class ZoneGridCellsUpdate(BaseModel):
+    cells: list[GridCell] = Field(default_factory=list)
 
 
 class ZoneBase(BaseModel):
@@ -23,3 +32,4 @@ class ZoneRead(ZoneBase):
     model_config = ConfigDict(from_attributes=True)
 
     zone_id: int
+    grid_cells: list[GridCell] = Field(default_factory=list)

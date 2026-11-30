@@ -7,7 +7,9 @@ from sqlalchemy import (
     Index,
     PrimaryKeyConstraint,
     String,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -32,6 +34,7 @@ class Zone(Base):
     building_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     floor_id: Mapped[int | None] = mapped_column(BigInteger)
+    grid_cells: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
 
     building: Mapped["Building"] = relationship("Building", back_populates="zones")
     # Joined by floor_id only: building_id is already written through `building`. The composite foreign key

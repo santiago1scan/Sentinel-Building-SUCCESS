@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import get_zone_service
-from app.schemas.zone import ZoneCreate, ZoneRead, ZoneUpdate
+from app.schemas.zone import ZoneCreate, ZoneGridCellsUpdate, ZoneRead, ZoneUpdate
 from app.services.zone_service import ZoneService
 
 router = APIRouter(prefix="/zones", tags=["zones"])
@@ -66,3 +66,21 @@ async def get_zones_by_building(
     service: ZoneService = Depends(get_zone_service),
 ):
     return await service.get_by_building(building_id)
+
+
+@router.put("/{zone_id}/grid-cells", response_model=ZoneRead)
+async def set_zone_grid_cells(
+    zone_id: int,
+    payload: ZoneGridCellsUpdate,
+    service: ZoneService = Depends(get_zone_service),
+):
+    """Guarda las celdas seleccionadas de la zona sobre el plano del piso (sin solaparse con otras zonas)."""
+    return await service.set_grid_cells(zone_id, payload.cells)
+
+
+@router.delete("/{zone_id}/grid-cells", status_code=204)
+async def clear_zone_grid_cells(
+    zone_id: int,
+    service: ZoneService = Depends(get_zone_service),
+):
+    await service.clear_grid_cells(zone_id)

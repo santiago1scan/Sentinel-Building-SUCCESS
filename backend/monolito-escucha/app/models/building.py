@@ -20,6 +20,7 @@ class Building(Base):
     )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     address: Mapped[str | None] = mapped_column(String(250))
+    photo_path: Mapped[str | None] = mapped_column(String(500))
 
     zones: Mapped[list["Zone"]] = relationship("Zone", back_populates="building")
     floors: Mapped[list["Floor"]] = relationship("Floor", back_populates="building")

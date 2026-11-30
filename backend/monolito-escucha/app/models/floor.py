@@ -39,6 +39,11 @@ class Floor(Base):
     building_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     level: Mapped[int] = mapped_column(Integer, nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    floorplan_path: Mapped[str | None] = mapped_column(String(500))
+    floorplan_width: Mapped[int | None] = mapped_column(Integer)
+    floorplan_height: Mapped[int | None] = mapped_column(Integer)
+    grid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
+    grid_cols: Mapped[int] = mapped_column(Integer, nullable=False, default=20)
 
     building: Mapped["Building"] = relationship("Building", back_populates="floors")
     zones: Mapped[list["Zone"]] = relationship(

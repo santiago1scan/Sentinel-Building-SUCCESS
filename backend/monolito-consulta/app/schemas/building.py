@@ -20,3 +20,4 @@ class BuildingRead(BuildingBase):
     model_config = ConfigDict(from_attributes=True)
 
     building_id: int
+    photo_url: str | None = None

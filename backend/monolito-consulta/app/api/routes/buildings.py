@@ -1,7 +1,8 @@
 """Building routes."""
 from collections.abc import Sequence
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import FileResponse
 
 from app.api.deps import get_building_service, get_floor_service
 from app.schemas.building import BuildingCreate, BuildingRead, BuildingUpdate
@@ -69,3 +70,30 @@ async def get_building_floors(
     service: FloorService = Depends(get_floor_service),
 ):
     return await service.get_by_building(building_id)
+
+
+@router.put("/{building_id}/photo", response_model=BuildingRead)
+async def upload_building_photo(
+    building_id: int,
+    file: UploadFile = File(...),
+    service: BuildingService = Depends(get_building_service),
+):
+    """Upload or replace the building photo (.jpg only, max 5 MB)."""
+    return await service.set_photo(building_id, file)
+
+
+@router.get("/{building_id}/photo")
+async def get_building_photo(
+    building_id: int,
+    service: BuildingService = Depends(get_building_service),
+):
+    path = await service.get_photo_path(building_id)
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@router.delete("/{building_id}/photo", status_code=204)
+async def delete_building_photo(
+    building_id: int,
+    service: BuildingService = Depends(get_building_service),
+):
+    await service.delete_photo(building_id)

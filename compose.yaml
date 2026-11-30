@@ -115,6 +115,7 @@ services:
       - "8090:8089"
     volumes:
       - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+      - media_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -277,6 +278,7 @@ volumes:
   postgres_data:
   bridge_data:
   beta_data:
+  media_uploads:
 
 networks:
   sentinel-net:

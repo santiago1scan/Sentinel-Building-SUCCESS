@@ -42,5 +42,9 @@ class Settings(BaseSettings):
     # Por defecto abierto ("*"). En producción conviene limitarlo: CORS_ORIGINS=https://panel.ejemplo.com
     cors_origins: str = "*"
 
+    # Almacenamiento local de imágenes (.jpg): fotos de edificios y planos por piso (límite 5 MB).
+    upload_dir: str = "/app/uploads"
+    max_upload_bytes: int = 5 * 1024 * 1024
+
 
 settings = Settings()

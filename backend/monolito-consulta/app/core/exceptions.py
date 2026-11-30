@@ -63,6 +63,20 @@ class GoneError(AppException):
     default_detail = "Gone"
 
 
+class PayloadTooLargeError(AppException):
+    """413 Payload Too Large - Uploaded file exceeds allowed size."""
+
+    status_code = 413
+    default_detail = "File exceeds the maximum allowed size"
+
+
+class UnsupportedMediaTypeError(AppException):
+    """415 Unsupported Media Type - File type or extension not allowed."""
+
+    status_code = 415
+    default_detail = "Unsupported media type"
+
+
 class UnprocessableEntityError(AppException):
     """422 Unprocessable Entity - Semantic errors in request."""
 

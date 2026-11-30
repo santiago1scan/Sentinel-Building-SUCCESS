@@ -1,10 +1,11 @@
 """Floor routes."""
 from collections.abc import Sequence
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import FileResponse
 
 from app.api.deps import get_floor_service
-from app.schemas.floor import FloorCreate, FloorRead, FloorUpdate
+from app.schemas.floor import FloorCreate, FloorMapRead, FloorRead, FloorUpdate
 from app.services.floor_service import FloorService
 
 router = APIRouter(prefix="/floors", tags=["floors"])
@@ -59,3 +60,39 @@ async def delete_floor(
     service: FloorService = Depends(get_floor_service),
 ):
     await service.delete(floor_id)
+
+
+@router.put("/{floor_id}/floorplan", response_model=FloorRead)
+async def upload_floor_plan(
+    floor_id: int,
+    file: UploadFile = File(...),
+    service: FloorService = Depends(get_floor_service),
+):
+    """Upload or replace the floor plan image (.jpg only, max 5 MB)."""
+    return await service.set_floorplan(floor_id, file)
+
+
+@router.get("/{floor_id}/floorplan")
+async def get_floor_plan(
+    floor_id: int,
+    service: FloorService = Depends(get_floor_service),
+):
+    path = await service.get_floorplan_path(floor_id)
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@router.delete("/{floor_id}/floorplan", status_code=204)
+async def delete_floor_plan(
+    floor_id: int,
+    service: FloorService = Depends(get_floor_service),
+):
+    await service.delete_floorplan(floor_id)
+
+
+@router.get("/{floor_id}/map", response_model=FloorMapRead)
+async def get_floor_map(
+    floor_id: int,
+    service: FloorService = Depends(get_floor_service),
+):
+    """Devuelve el piso (URL del plano, dimensiones y tamaño de grilla) junto con todas sus zonas y celdas."""
+    return await service.get_map(floor_id)

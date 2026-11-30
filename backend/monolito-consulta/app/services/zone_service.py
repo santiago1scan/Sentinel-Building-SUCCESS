@@ -1,10 +1,10 @@
 """Zone service."""
 from collections.abc import Sequence
 
-from app.core.exceptions import NotFoundError, ServiceUnavailableError, UnprocessableEntityError
+from app.core.exceptions import ConflictError, NotFoundError, ServiceUnavailableError, UnprocessableEntityError
 from app.repositories.floor_repository import FloorRepository
 from app.repositories.zone_repository import ZoneRepository
-from app.schemas.zone import ZoneCreate, ZoneRead, ZoneUpdate
+from app.schemas.zone import GridCell, ZoneCreate, ZoneRead, ZoneUpdate
 
 
 class ZoneService:
@@ -72,3 +72,59 @@ class ZoneService:
         except Exception as e:
             raise ServiceUnavailableError(f"Failed to retrieve zones: {e}") from e
         return [ZoneRead.model_validate(z) for z in zones]
+
+    async def set_grid_cells(self, zone_id: int, cells: Sequence[GridCell]) -> ZoneRead:
+        """Guarda las celdas de una zona validando límites de la grilla y que no se solapen con otra zona del mismo piso."""
+        zone = await self.repository.get(zone_id)
+        if not zone:
+            raise NotFoundError(f"Zone with id {zone_id} not found")
+        if zone.floor_id is None:
+            raise UnprocessableEntityError("La zona debe estar asignada a un piso para marcar cuadrículas")
+
+        floor = await self.repository.get_floor(zone)
+        if not floor:
+            raise NotFoundError(f"Floor with id {zone.floor_id} not found")
+
+        # Deduplicar preservando orden y validar límites de la grilla del piso
+        seen: set[tuple[int, int]] = set()
+        unique_cells: list[tuple[int, int]] = []
+        for cell in cells:
+            if cell.row < 0 or cell.row >= floor.grid_rows or cell.col < 0 or cell.col >= floor.grid_cols:
+                raise UnprocessableEntityError(
+                    f"La celda ({cell.row}, {cell.col}) está fuera de la cuadrícula del piso "
+                    f"({floor.grid_rows} filas x {floor.grid_cols} columnas)"
+                )
+            coord = (cell.row, cell.col)
+            if coord not in seen:
+                seen.add(coord)
+                unique_cells.append(coord)
+
+        # Validar que ninguna celda esté ocupada por otra zona del mismo edificio y mismo piso
+        occupied: dict[tuple[int, int], str] = {}
+        for other in await self.repository.get_by_floor(zone.floor_id):
+            if other.zone_id == zone.zone_id or other.building_id != zone.building_id:
+                continue
+            for existing in other.grid_cells or []:
+                occupied[(int(existing["row"]), int(existing["col"]))] = other.name
+
+        conflicts: list[tuple[int, int, str]] = [
+            (r, c, occupied[(r, c)]) for r, c in unique_cells if (r, c) in occupied
+        ]
+        if conflicts:
+            other_names = sorted({name for _, _, name in conflicts})
+            sample = ", ".join(f"({r},{c})" for r, c, _ in conflicts[:5])
+            raise ConflictError(
+                f"Las celdas {sample} ya pertenecen a otra zona de este piso: {', '.join(other_names)}"
+            )
+
+        zone.grid_cells = [{"row": r, "col": c} for r, c in unique_cells]
+        await self.repository.session.flush()
+        await self.repository.session.refresh(zone)
+        return ZoneRead.model_validate(zone)
+
+    async def clear_grid_cells(self, zone_id: int) -> None:
+        zone = await self.repository.get(zone_id)
+        if not zone:
+            raise NotFoundError(f"Zone with id {zone_id} not found")
+        zone.grid_cells = []
+        await self.repository.session.flush()
