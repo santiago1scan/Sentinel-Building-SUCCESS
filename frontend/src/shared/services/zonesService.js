@@ -26,4 +26,12 @@ export const zonesService = {
   remove(zoneId) {
     return httpClient.delete(`/zones/${zoneId}`);
   },
+
+  setGridCells(zoneId, cells) {
+    return httpClient.put(`/zones/${zoneId}/grid-cells`, { cells });
+  },
+
+  clearGridCells(zoneId) {
+    return httpClient.delete(`/zones/${zoneId}/grid-cells`);
+  },
 };

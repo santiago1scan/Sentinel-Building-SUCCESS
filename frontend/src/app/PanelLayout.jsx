@@ -41,6 +41,9 @@ function buildingInfo(pathname) {
   if (/^\/panel\/nodes\/\d+\/alerts$/.test(pathname)) {
     return { title: "Historial de alertas", subtitle: "Alertas registradas para el nodo" };
   }
+  if (/^\/panel\/zones\/\d+\/grid$/.test(pathname)) {
+    return { title: "Marcar zona", subtitle: "Selecciona las cuadrículas que cubre esta zona en el plano" };
+  }
   return undefined;
 }
 

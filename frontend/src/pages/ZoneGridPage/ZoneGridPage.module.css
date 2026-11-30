@@ -1,0 +1,24 @@
+.page {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+
+.error {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+  font-weight: bold;
+}
+
+.back {
+  justify-self: start;
+  color: var(--accent-text);
+  text-decoration: none;
+  font-weight: 600;
+}

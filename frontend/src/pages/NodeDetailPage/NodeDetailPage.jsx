@@ -51,6 +51,7 @@ function NodeDetailPage() {
         sensorCount={detail.sensors.length}
         readingCount={detail.readings.length}
         connectivity={detail.connectivity}
+        alertStatus={pendingGroups.length > 0 ? severity : null}
       />
 
       {streamDown && (

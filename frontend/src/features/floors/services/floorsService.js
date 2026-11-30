@@ -23,4 +23,8 @@ export const floorsService = {
   deleteFloorplan(floorId) {
     return httpClient.delete(`/floors/${floorId}/floorplan`);
   },
+
+  getMap(floorId) {
+    return httpClient.get(`/floors/${floorId}/map`);
+  },
 };
