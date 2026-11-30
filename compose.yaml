@@ -76,6 +76,9 @@ services:
         condition: service_healthy
     networks:
       - sentinel-net
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     # Tras migrar, siembra el edificio de demo (Sentinel Building, 2 pisos, 1 zona por piso): sin
     # edificio ni zona no se puede registrar ningún nodo. Es idempotente; en producción se desactiva
     # con SEED_DEMO_BUILDING=false. También crea en app_user los correos de FIREBASE_ADMIN_EMAILS:
@@ -119,6 +122,9 @@ services:
         condition: service_healthy
     networks:
       - sentinel-net
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     # Sin "alembic upgrade head": escucha ya versiona la BD compartida (alembic_version).
     command: uvicorn app.main:app --host 0.0.0.0 --port 8089
 
