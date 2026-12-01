@@ -89,7 +89,7 @@ class SummaryStore:
             return total
 
     def _rotate_sent(self, required_bytes: int = 0) -> int:
-        """Delete oldest delivered summaries until the next write fits."""
+        """Delete oldest delivered summaries first; if full, drop oldest pending normal reading while protecting alerts."""
         deleted = 0
         while self.used_bytes() + required_bytes > self.limit_bytes:
             row = self.db.execute(
@@ -98,8 +98,18 @@ class SummaryStore:
                    ORDER BY generated_at ASC LIMIT 1"""
             ).fetchone()
             if row is None:
+                # US24 (SCRUM-165): si la memoria está llena solo con pendientes, descarta
+                # la lectura normal más antigua y protege siempre las alertas.
+                row = self.db.execute(
+                    """SELECT message_uid FROM summaries
+                       WHERE delivery_status IN ('pending', 'pending_backend')
+                         AND COALESCE(json_extract(payload_json, '$.priority'), 'normal') = 'normal'
+                         AND COALESCE(json_extract(payload_json, '$.message_type'), '') <> 'out_of_range'
+                       ORDER BY generated_at ASC LIMIT 1"""
+                ).fetchone()
+            if row is None:
                 raise StorageLimitReached(
-                    "Local storage limit reached; pending summaries are protected"
+                    "Local storage limit reached; pending alerts are protected"
                 )
             self.db.execute("DELETE FROM summaries WHERE message_uid=?", (row[0],))
             deleted += 1

@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     lora_max_delay_ms: int = 400
     lora_max_payload_bytes: int = 1200
     lora_seed: int | None = None
+    # Destino UDP del receptor del brigadista (US24 / US25 / US26). Vacío usa solo mock local.
+    lora_receiver_host: str = ""
+    lora_receiver_port: int = 9200
+    lora_key: str = "sentinel-simulator-shared-key"
 
     # Servicio independiente de malla LoRa entre nodos vecinos (US14 / US19).
     mesh_host: str = "0.0.0.0"

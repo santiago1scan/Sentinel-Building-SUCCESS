@@ -13,6 +13,7 @@ from app.datos.canales.mqtt_nodos import MQTT_OK, EnlaceMqttNodo
 from app.datos.canales.rest_client import RestClient
 from app.datos.repositorios.bitacora_repo import BitacoraRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
+from app.negocio.lora_brigadista import ColaLoraBrigadista
 from app.negocio.malla_vecinos import ServicioMallaVecinos
 from app.negocio.resumen_lora import construir_resumen_lora
 
@@ -36,6 +37,7 @@ class Entregador:
         tokens: dict[str, str],
         lora: LoraCanal,
         malla: ServicioMallaVecinos | None = None,
+        brigadista: ColaLoraBrigadista | None = None,
         nodo_propio: str = "",
     ) -> None:
         self._outbox = outbox
@@ -45,6 +47,7 @@ class Entregador:
         self._tokens = tokens
         self._lora = lora
         self._malla = malla
+        self._brigadista = brigadista
         self._nodo_propio = nodo_propio
         self._ultimas: dict[str, str | None] = {
             "rest": None,
@@ -159,6 +162,15 @@ class Entregador:
         return entregados
 
     def enviar_lora(self, agregado: dict[str, Any]) -> bool:
+        if self._brigadista is not None:
+            is_alert = _es_emergencia(agregado)
+            frame = self._brigadista.encolar(agregado, is_alert=is_alert)
+            self._ultimas["lora"] = now_utc()
+            self._bitacora.log(
+                "INFO",
+                f"LoRa Brigadista encolado type={'ALERT' if is_alert else 'READING'} seq={frame.sequence}",
+            )
+            return True
         resultado = self._lora.transmitir_resumen(construir_resumen_lora(agregado))
         if resultado.success:
             self._ultimas["lora"] = now_utc()

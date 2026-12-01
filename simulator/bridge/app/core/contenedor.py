@@ -18,6 +18,7 @@ from app.negocio.conectividad import ServicioConectividad
 from app.negocio.entrega import Entregador
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
+from app.negocio.lora_brigadista import ColaLoraBrigadista
 from app.negocio.malla_vecinos import ServicioMallaVecinos
 from app.negocio.registro_nodo import ServicioRegistro
 
@@ -31,8 +32,11 @@ class Contenedor:
     registro: ServicioRegistro
     conectividad: ServicioConectividad
     malla: ServicioMallaVecinos | None = None
+    brigadista: ColaLoraBrigadista | None = None
 
     def cerrar(self) -> None:
+        if self.brigadista is not None:
+            self.brigadista.close()
         if self.malla is not None:
             self.malla.close()
         for enlace in list(self.enlaces.values()):
@@ -79,6 +83,20 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             bitacora.log("INFO", f"MQTT del nodo {codigo} reconfigurado con la nueva credencial")
 
     nodo = ajustes.node_code or (sorted(tokens)[0] if tokens else sorted(catalogo)[0])
+    brigadista: ColaLoraBrigadista | None = None
+    if ajustes.lora_receiver_host:
+        brigadista = ColaLoraBrigadista(
+            node_code=nodo,
+            receiver_host=ajustes.lora_receiver_host,
+            receiver_port=ajustes.lora_receiver_port,
+            key=ajustes.lora_key.encode("utf-8"),
+            loss_rate=ajustes.lora_loss_rate,
+        )
+        bitacora.log(
+            "INFO",
+            f"LoRa Brigadista activo hacia {ajustes.lora_receiver_host}:{ajustes.lora_receiver_port}",
+        )
+
     rest_client = RestClient(ajustes.api_url, ajustes.api_path, ajustes.api_timeout)
     entregador = Entregador(
         outbox=outbox,
@@ -93,6 +111,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             max_payload_bytes=ajustes.lora_max_payload_bytes,
             seed=ajustes.lora_seed,
         ),
+        brigadista=brigadista,
         nodo_propio=nodo,
     )
     ingesta = ServicioIngesta(
@@ -153,4 +172,5 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         registro=registro,
         conectividad=conectividad,
         malla=malla,
+        brigadista=brigadista,
     )
