@@ -15,7 +15,11 @@ class Contenedor:
 
 
 def crear_contenedor(ajustes: Settings) -> Contenedor:
-    cliente = ClienteBridge(ajustes.bridge_url, ajustes.bridge_timeout)
+    cliente = ClienteBridge(
+        ajustes.bridge_url,
+        ajustes.bridge_timeout,
+        urls_por_nodo=ajustes.urls_por_nodo,
+    )
     reflejo = ReflejoBeta(ClienteBeta(ajustes.beta_url, ajustes.beta_timeout))
     controlador = ControladorSimulacion(
         nodos=ajustes.nodos,

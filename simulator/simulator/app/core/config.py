@@ -17,6 +17,8 @@ def _texto_a_bool(valor: str | None) -> bool:
 @dataclass(frozen=True)
 class Settings:
     bridge_url: str = "http://bridge:8766"
+    # Opcional: mapa nodo=url separado por coma (ej. NODE-FLOOR-1=http://bridge:8766,NODE-FLOOR-2=http://bridge-2:8766).
+    bridge_urls: str = ""
     bridge_timeout: float = 10.0
     interval: float = 30.0
     # Códigos de nodo que se simulan, separados por coma. Zonas y edificios los conoce el bridge.
@@ -32,6 +34,9 @@ class Settings:
     def __post_init__(self) -> None:
         if not self.bridge_url.startswith(("http://", "https://")):
             raise ValueError("SENTINEL_BRIDGE_URL debe ser una URL HTTP o HTTPS")
+        for nodo, url in self.urls_por_nodo.items():
+            if not url.startswith(("http://", "https://")):
+                raise ValueError(f"SENTINEL_BRIDGE_URLS inválido para {nodo}: debe ser HTTP o HTTPS")
         if self.bridge_timeout <= 0:
             raise ValueError("SENTINEL_BRIDGE_TIMEOUT debe ser positivo")
         if self.beta_url and not self.beta_url.startswith(("http://", "https://")):
@@ -40,6 +45,18 @@ class Settings:
             raise ValueError("SENTINEL_INTERVAL debe ser positivo")
         if not self.nodos:
             raise ValueError("SENTINEL_SIM_NODES debe tener al menos un nodo")
+
+    @property
+    def urls_por_nodo(self) -> dict[str, str]:
+        mapa: dict[str, str] = {}
+        for item in self.bridge_urls.split(","):
+            item = item.strip()
+            if not item or "=" not in item:
+                continue
+            nodo, _, url = item.partition("=")
+            if nodo.strip() and url.strip():
+                mapa[nodo.strip()] = url.strip().rstrip("/")
+        return mapa
 
     @property
     def nodos(self) -> list[str]:
@@ -51,6 +68,7 @@ class Settings:
         semilla = os.getenv("SENTINEL_SEED")
         return cls(
             bridge_url=os.getenv("SENTINEL_BRIDGE_URL", cls.bridge_url),
+            bridge_urls=os.getenv("SENTINEL_BRIDGE_URLS", cls.bridge_urls),
             bridge_timeout=float(os.getenv("SENTINEL_BRIDGE_TIMEOUT", cls.bridge_timeout)),
             interval=float(os.getenv("SENTINEL_INTERVAL", cls.interval)),
             sim_nodes=os.getenv("SENTINEL_SIM_NODES", cls.sim_nodes),

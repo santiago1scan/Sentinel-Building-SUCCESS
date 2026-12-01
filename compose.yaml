@@ -141,6 +141,7 @@ services:
     networks:
       - sentinel-net
       - lora-mesh-net
+      - lora-brigadist-net
     volumes:
       - bridge_data:/app/data_bridge
       - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
@@ -161,6 +162,10 @@ services:
       SENTINEL_MESH_PORT: "9301"
       SENTINEL_MESH_PEERS: bridge-2:9302
       SENTINEL_MESH_KEY: ${SENTINEL_MESH_KEY:-sentinel-mesh-shared-key}
+      # Canal independiente de respaldo LoRa hacia el receptor del brigadista (US24 / US25 / NFR03).
+      SENTINEL_LORA_RECEIVER_HOST: brigadist-receiver
+      SENTINEL_LORA_RECEIVER_PORT: "9200"
+      SENTINEL_LORA_KEY: ${SENTINEL_LORA_KEY:-sentinel-simulator-shared-key}
       # Broker dynamic-security: solo TLS en 8883. Cada nodo se autentica con su token.
       SENTINEL_MQTT_HOST: mosquitto
       SENTINEL_MQTT_PORT: "8883"
@@ -194,6 +199,7 @@ services:
     networks:
       - sentinel-net
       - lora-mesh-net
+      - lora-brigadist-net
     volumes:
       - bridge_2_data:/app/data_bridge
       - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
@@ -210,6 +216,9 @@ services:
       SENTINEL_MESH_PORT: "9302"
       SENTINEL_MESH_PEERS: bridge:9301
       SENTINEL_MESH_KEY: ${SENTINEL_MESH_KEY:-sentinel-mesh-shared-key}
+      SENTINEL_LORA_RECEIVER_HOST: brigadist-receiver
+      SENTINEL_LORA_RECEIVER_PORT: "9200"
+      SENTINEL_LORA_KEY: ${SENTINEL_LORA_KEY:-sentinel-simulator-shared-key}
       SENTINEL_MQTT_HOST: mosquitto
       SENTINEL_MQTT_PORT: "8883"
       SENTINEL_MQTT_TLS: "true"
@@ -242,10 +251,13 @@ services:
     depends_on:
       bridge:
         condition: service_started
+      bridge-2:
+        condition: service_started
     command: uvicorn app.main:app --app-dir /app/simulator --host 0.0.0.0 --port 8790
     environment:
       PYTHONUNBUFFERED: "1"
       SENTINEL_BRIDGE_URL: http://bridge:8766
+      SENTINEL_BRIDGE_URLS: NODE-FLOOR-1=http://bridge:8766,NODE-FLOOR-2=http://bridge-2:8766
       SENTINEL_INTERVAL: "30"
       SENTINEL_SIM_NODES: NODE-FLOOR-1,NODE-FLOOR-2
       # Refleja en la simulación Beta las anomalías de este panel (fuego, sismo, falla de energía).
@@ -327,10 +339,33 @@ services:
       PYTHONUNBUFFERED: "1"
     command: sh -c "pip install -q -r requirements-dev.txt && pytest tests/integration -v"
 
+  # Receptor del brigadista (monolito pequeño FastAPI + SQLite, US26 / NFR03).
+  # Conectado únicamente a `lora-brigadist-net` (sin acceso al backend ni a Internet).
+  # Mini-front en http://localhost:8993 · Radio UDP en 9200
+  brigadist-receiver:
+    build:
+      context: ./simulator/brigadist-receiver
+      dockerfile: Dockerfile
+    container_name: sentinel-brigadist
+    restart: unless-stopped
+    ports:
+      - "8993:8993"
+    networks:
+      - lora-brigadist-net
+    volumes:
+      - brigadist_data:/app/data
+    environment:
+      BRIGADIST_RADIO_MODE: ${BRIGADIST_RADIO_MODE:-udp}
+      BRIGADIST_RADIO_HOST: 0.0.0.0
+      BRIGADIST_RADIO_PORT: "9200"
+      BRIGADIST_DATA_DIR: /app/data
+      SENTINEL_LORA_KEY: ${SENTINEL_LORA_KEY:-sentinel-simulator-shared-key}
+
 volumes:
   postgres_data:
   bridge_data:
   bridge_2_data:
+  brigadist_data:
   beta_data:
   media_uploads:
 
@@ -340,3 +375,5 @@ networks:
   lora-mesh-net:
     driver: bridge
     internal: true
+  lora-brigadist-net:
+    driver: bridge
