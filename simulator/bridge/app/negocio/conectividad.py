@@ -43,11 +43,18 @@ def _vecino_relay_activo(malla: dict[str, Any] | None) -> str | None:
     vecinos = malla.get("neighbors") or {}
     candidatos = [
         info for info in vecinos.values()
-        if isinstance(info, dict) and info.get("verified") and info.get("network_up")
+        if isinstance(info, dict)
+        and info.get("verified")
+        and (info.get("network_up") or info.get("hops") is not None)
     ]
     if not candidatos:
         return None
-    candidatos.sort(key=lambda item: float(item.get("rssi_dbm", -120.0)), reverse=True)
+    candidatos.sort(
+        key=lambda item: (
+            0 if item.get("network_up") else int(item.get("hops", 999)),
+            -float(item.get("rssi_dbm", -120.0)),
+        )
+    )
     return str(candidatos[0].get("node_code", "")) or None
 
 

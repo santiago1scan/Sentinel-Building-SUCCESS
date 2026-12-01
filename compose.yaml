@@ -140,6 +140,7 @@ services:
       - "8766:8766"
     networks:
       - sentinel-net
+      - lora-mesh-net
     volumes:
       - bridge_data:/app/data_bridge
       - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
@@ -155,12 +156,64 @@ services:
       SENTINEL_INTERVAL: "30"
       SENTINEL_API_URL: http://monolito-escucha:8089
       SENTINEL_API_PATH: /telemetry/aggregate
+      # Servicio independiente de malla LoRa entre vecinos (red lora-mesh-net, sin depender de Wi-Fi).
+      SENTINEL_MESH_HOST: 0.0.0.0
+      SENTINEL_MESH_PORT: "9301"
+      SENTINEL_MESH_PEERS: bridge-2:9302
+      SENTINEL_MESH_KEY: ${SENTINEL_MESH_KEY:-sentinel-mesh-shared-key}
       # Broker dynamic-security: solo TLS en 8883. Cada nodo se autentica con su token.
       SENTINEL_MQTT_HOST: mosquitto
       SENTINEL_MQTT_PORT: "8883"
       SENTINEL_MQTT_TLS: "true"
       SENTINEL_MQTT_CA_FILE: /certs/ca.crt
       # Login de Firebase de la página /login (valores públicos del proyecto; ver .env.example).
+      SENTINEL_FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
+      SENTINEL_FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:-}
+      SENTINEL_FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      SENTINEL_FIREBASE_APP_ID: ${FIREBASE_APP_ID:-}
+      SENTINEL_FIREBASE_MESSAGING_SENDER_ID: ${FIREBASE_MESSAGING_SENDER_ID:-}
+      SENTINEL_FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
+      SENTINEL_FIREBASE_ADMIN_EMAILS: ${FIREBASE_ADMIN_EMAILS:-}
+    depends_on:
+      monolito-escucha:
+        condition: service_started
+      mosquitto:
+        condition: service_healthy
+
+  # Segundo nodo bridge independiente (NODE-FLOOR-2). Reutiliza la misma imagen que `bridge`
+  # y comparte únicamente `lora-mesh-net` para descubrimiento y relay cuando uno pierde `sentinel-net`.
+  # Panel del Piso 2 en http://localhost:8767
+  bridge-2:
+    build:
+      context: ./simulator/bridge
+      dockerfile: Dockerfile
+    container_name: sentinel-bridge-2
+    restart: unless-stopped
+    ports:
+      - "8767:8766"
+    networks:
+      - sentinel-net
+      - lora-mesh-net
+    volumes:
+      - bridge_2_data:/app/data_bridge
+      - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+    environment:
+      SENTINEL_NODE_TOKENS: ${SENTINEL_NODE_TOKENS:-}
+      SENTINEL_DATA_DIR: /app/data_bridge
+      SENTINEL_BUILDING_CODE: SB-001
+      SENTINEL_NODE_CODE: NODE-FLOOR-2
+      SENTINEL_CONSULTA_URL: http://monolito-consulta:8089
+      SENTINEL_INTERVAL: "30"
+      SENTINEL_API_URL: http://monolito-escucha:8089
+      SENTINEL_API_PATH: /telemetry/aggregate
+      SENTINEL_MESH_HOST: 0.0.0.0
+      SENTINEL_MESH_PORT: "9302"
+      SENTINEL_MESH_PEERS: bridge:9301
+      SENTINEL_MESH_KEY: ${SENTINEL_MESH_KEY:-sentinel-mesh-shared-key}
+      SENTINEL_MQTT_HOST: mosquitto
+      SENTINEL_MQTT_PORT: "8883"
+      SENTINEL_MQTT_TLS: "true"
+      SENTINEL_MQTT_CA_FILE: /certs/ca.crt
       SENTINEL_FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
       SENTINEL_FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:-}
       SENTINEL_FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
@@ -277,9 +330,13 @@ services:
 volumes:
   postgres_data:
   bridge_data:
+  bridge_2_data:
   beta_data:
   media_uploads:
 
 networks:
   sentinel-net:
     driver: bridge
+  lora-mesh-net:
+    driver: bridge
+    internal: true

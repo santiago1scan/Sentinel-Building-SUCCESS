@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from app.core.config import Settings, parse_node_tokens
+from app.core.config import Settings, parse_mesh_peers, parse_node_tokens
 from app.datos.canales.consulta_client import ConsultaClient
 from app.datos.canales.lora_virtual import LoraCanal
 from app.datos.canales.mqtt_nodos import EnlaceMqttNodo, topico_nodo
@@ -18,6 +18,7 @@ from app.negocio.conectividad import ServicioConectividad
 from app.negocio.entrega import Entregador
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
+from app.negocio.malla_vecinos import ServicioMallaVecinos
 from app.negocio.registro_nodo import ServicioRegistro
 
 
@@ -29,8 +30,11 @@ class Contenedor:
     graficas: ServicioGraficas
     registro: ServicioRegistro
     conectividad: ServicioConectividad
+    malla: ServicioMallaVecinos | None = None
 
     def cerrar(self) -> None:
+        if self.malla is not None:
+            self.malla.close()
         for enlace in list(self.enlaces.values()):
             enlace.cerrar()
         self.db.close()
@@ -74,6 +78,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
                 anterior.cerrar()
             bitacora.log("INFO", f"MQTT del nodo {codigo} reconfigurado con la nueva credencial")
 
+    nodo = ajustes.node_code or (sorted(tokens)[0] if tokens else sorted(catalogo)[0])
     rest_client = RestClient(ajustes.api_url, ajustes.api_path, ajustes.api_timeout)
     entregador = Entregador(
         outbox=outbox,
@@ -88,6 +93,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             max_payload_bytes=ajustes.lora_max_payload_bytes,
             seed=ajustes.lora_seed,
         ),
+        nodo_propio=nodo,
     )
     ingesta = ServicioIngesta(
         lecturas=LecturasRepo(db),
@@ -98,7 +104,6 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         codigo_edificio=ajustes.building_code,
         intervalo_s=ajustes.interval,
     )
-    nodo = ajustes.node_code or (sorted(tokens)[0] if tokens else sorted(catalogo)[0])
     graficas = ServicioGraficas(GraficasRepo(db), nodo)
     registro = ServicioRegistro(
         repo=registro_repo,
@@ -108,10 +113,38 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         aplicar_credencial=aplicar_credencial,
         tiene_token=lambda codigo: codigo in tokens,
     )
+
+    malla_ref: list[ServicioMallaVecinos | None] = [None]
     conectividad = ServicioConectividad(
         rest=rest_client,
         estado_mqtt=entregador.estado_mqtt,
+        ultimas_entregas=entregador.ultimas_entregas,
+        estado_malla=lambda: malla_ref[0].status() if malla_ref[0] is not None else None,
     )
+
+    malla: ServicioMallaVecinos | None = None
+    if ajustes.mesh_port is not None:
+        malla = ServicioMallaVecinos(
+            node_code=nodo,
+            bind_host=ajustes.mesh_host,
+            bind_port=ajustes.mesh_port,
+            peers=parse_mesh_peers(ajustes.mesh_peers),
+            shared_key=ajustes.mesh_key.encode("utf-8"),
+            is_network_up=lambda: bool(conectividad._backend()["alcanzable"]),
+            forward_to_backend=entregador.enviar_rest_relay,
+            discovery_timeout_s=ajustes.mesh_discovery_timeout_s,
+            relay_timeout_s=ajustes.mesh_relay_timeout_s,
+            retry_interval_s=ajustes.mesh_retry_interval_s,
+            loss_rate=ajustes.lora_loss_rate,
+            on_security_event=lambda reason, detail: bitacora.log(
+                "WARN", f"LoRa Mesh security [{reason}] {detail}"
+            ),
+        )
+        malla_ref[0] = malla
+        entregador.asignar_malla(malla)
+        malla.start_retry_loop()
+        bitacora.log("INFO", f"LoRa Mesh activo en {ajustes.mesh_host}:{ajustes.mesh_port} peers={ajustes.mesh_peers}")
+
     return Contenedor(
         db=db,
         ingesta=ingesta,
@@ -119,4 +152,5 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         graficas=graficas,
         registro=registro,
         conectividad=conectividad,
+        malla=malla,
     )

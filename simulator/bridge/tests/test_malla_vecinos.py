@@ -433,6 +433,154 @@ class MallaVecinosBridgeTests(unittest.TestCase):
         finally:
             mesh2.close()
 
+    def test_scrum_156_multihop_relay_chain_three_nodes(self) -> None:
+        """SCRUM-156: NODE-FLOOR-1 -> NODE-FLOOR-2 (sin Wi-Fi) -> NODE-FLOOR-3 (con Wi-Fi) -> Backend."""
+        forwarded: list[dict[str, Any]] = []
+        authorized = frozenset({"NODE-FLOOR-1", "NODE-FLOOR-2", "NODE-FLOOR-3"})
+
+        mesh3 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-3",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: True,
+            forward_to_backend=lambda p: (forwarded.append(p) or True, "HTTP 202"),
+            authorized_nodes=authorized,
+            discovery_timeout_s=0.12,
+            relay_timeout_s=1.5,
+        )
+        mesh2 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-2",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[("127.0.0.1", mesh3.listen_port)],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: False,  # Nodo intermedio sin Wi-Fi propio.
+            forward_to_backend=lambda p: (False, "offline"),
+            authorized_nodes=authorized,
+            discovery_timeout_s=0.12,
+            relay_timeout_s=1.5,
+        )
+        # NODE-FLOOR-1 solo ve a NODE-FLOOR-2 (no alcanza directamente a NODE-FLOOR-3).
+        mesh1 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-1",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[("127.0.0.1", mesh2.listen_port)],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: False,
+            forward_to_backend=lambda p: (False, "offline"),
+            authorized_nodes=authorized,
+            discovery_timeout_s=0.12,
+            relay_timeout_s=2.0,
+        )
+        mesh2.channel.peers.append(("127.0.0.1", mesh1.listen_port))
+        try:
+            # NODE-FLOOR-2 descubre primero que NODE-FLOOR-3 tiene salida directa (hops=0).
+            discovered_by_2 = mesh2.discover_connected_neighbor()
+            self.assertIsNotNone(discovered_by_2)
+            self.assertEqual(discovered_by_2.node_code, "NODE-FLOOR-3")  # type: ignore[union-attr]
+            self.assertEqual(discovered_by_2.hops, 0)  # type: ignore[union-attr]
+
+            # Ahora NODE-FLOOR-1 reenvía a través de NODE-FLOOR-2 (hops=1) -> NODE-FLOOR-3 -> Backend.
+            ok, detail = mesh1.relay_payload({"message_uid": "uid-multihop-1", "bridges": []})
+            self.assertTrue(ok, detail)
+            self.assertIn("NODE-FLOOR-2", detail)
+            self.assertIn("NODE-FLOOR-3", detail)
+            self.assertEqual(len(forwarded), 1)
+            self.assertEqual(forwarded[0]["message_uid"], "uid-multihop-1")
+            self.assertEqual(mesh2.relayed_forwarded, 1)
+            self.assertEqual(mesh3.relayed_received, 1)
+        finally:
+            mesh1.close()
+            mesh2.close()
+            mesh3.close()
+
+    def test_scrum_156_multihop_prevents_loops_when_all_offline(self) -> None:
+        """SCRUM-156: si NODE-FLOOR-1 y NODE-FLOOR-2 están ambos sin red, visited/ttl evita bucles."""
+        authorized = frozenset({"NODE-FLOOR-1", "NODE-FLOOR-2"})
+        mesh1 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-1",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: False,
+            forward_to_backend=lambda p: (False, "offline"),
+            authorized_nodes=authorized,
+            discovery_timeout_s=0.12,
+            relay_timeout_s=1.0,
+            max_hops=3,
+        )
+        mesh2 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-2",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[("127.0.0.1", mesh1.listen_port)],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: False,
+            forward_to_backend=lambda p: (False, "offline"),
+            authorized_nodes=authorized,
+            discovery_timeout_s=0.12,
+            relay_timeout_s=1.0,
+            max_hops=3,
+        )
+        mesh1.channel.peers = [("127.0.0.1", mesh2.listen_port)]
+        try:
+            ok, detail = mesh1.relay_payload({"message_uid": "uid-loop-test", "bridges": []})
+            self.assertFalse(ok)
+            self.assertEqual(detail, "no_connected_neighbor")
+            self.assertEqual(mesh1.relayed_sent, 0)
+            self.assertEqual(mesh2.relayed_forwarded, 0)
+        finally:
+            mesh1.close()
+            mesh2.close()
+
+    def test_scrum_59_background_retry_loop_discovers_neighbor_when_available(self) -> None:
+        """SCRUM-59: el hilo automático reintenta descubrir vecinos cada retry_interval_s hasta hallar uno."""
+        found_event = threading.Event()
+        found_codes: list[str] = []
+        node2_up = [False]
+
+        mesh2 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-2",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: node2_up[0],
+            forward_to_backend=lambda p: (True, "HTTP 202"),
+            discovery_timeout_s=0.08,
+        )
+        mesh1 = ServicioMallaVecinos(
+            node_code="NODE-FLOOR-1",
+            bind_host="127.0.0.1",
+            bind_port=0,
+            peers=[("127.0.0.1", mesh2.listen_port)],
+            shared_key=self.MESH_KEY,
+            is_network_up=lambda: False,
+            forward_to_backend=lambda p: (False, "offline"),
+            discovery_timeout_s=0.08,
+            retry_interval_s=0.10,
+        )
+        try:
+            mesh1.start_retry_loop(
+                on_neighbor_found=lambda info: (found_codes.append(info.node_code), found_event.set())
+            )
+            # Mientras NODE-FLOOR-2 está sin red, el hilo reintenta pero no encuentra ruta.
+            time.sleep(0.25)
+            self.assertFalse(found_event.is_set())
+            self.assertGreaterEqual(mesh1.discovery_attempts, 1)
+
+            # Al recuperar red NODE-FLOOR-2, el siguiente reintento automático lo descubre.
+            node2_up[0] = True
+            self.assertTrue(found_event.wait(timeout=1.5))
+            self.assertEqual(found_codes[0], "NODE-FLOOR-2")
+        finally:
+            mesh1.close()
+            mesh2.close()
+
 
 if __name__ == "__main__":
     unittest.main()

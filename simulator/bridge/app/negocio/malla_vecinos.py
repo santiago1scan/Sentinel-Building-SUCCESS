@@ -2,7 +2,8 @@
 
 Opera como un servicio independiente del LoRa del brigadista (`BridgeRadio`).
 Cubre:
-  - US14 (SCRUM-20): descubrimiento de vecinos con salida al backend al perder Wi-Fi.
+  - US14 (SCRUM-20): descubrimiento de vecinos con salida al backend al perder Wi-Fi,
+    enrutamiento multi-hop (TTL + lista visited anti-bucles) y reintento periódico.
   - US19 (SCRUM-56): verificación de identidad de vecinos (handshake con nonce + HMAC)
     y rechazo de nodos rogue o inyección no autenticada antes de reenviar datos.
 """
@@ -35,6 +36,7 @@ class NeighborInfo:
     rssi_dbm: float
     verified: bool
     last_seen: str
+    hops: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -43,7 +45,7 @@ class NeighborInfo:
 
 
 class ServicioMallaVecinos:
-    """Gestiona descubrimiento autenticado de vecinos y reenvío por malla LoRa."""
+    """Gestiona descubrimiento autenticado de vecinos y reenvío multi-hop por malla LoRa."""
 
     def __init__(
         self,
@@ -58,6 +60,7 @@ class ServicioMallaVecinos:
         discovery_timeout_s: float = 0.5,
         relay_timeout_s: float = 2.0,
         retry_interval_s: float = 10.0,
+        max_hops: int = 3,
         loss_rate: float = 0.0,
         simulated_delay_ms: tuple[int, int] = (0, 0),
         on_security_event: Callable[[str, str], None] | None = None,
@@ -71,6 +74,7 @@ class ServicioMallaVecinos:
         self.discovery_timeout_s = discovery_timeout_s
         self.relay_timeout_s = relay_timeout_s
         self.retry_interval_s = retry_interval_s
+        self.max_hops = max(1, int(max_hops))
         self._on_security_event = on_security_event
 
         self._lock = threading.RLock()
@@ -82,11 +86,16 @@ class ServicioMallaVecinos:
         self.discovery_attempts = 0
         self.relayed_sent = 0
         self.relayed_received = 0
+        self.relayed_forwarded = 0
 
         self._active_nonce: str | None = None
+        self._active_exclude: frozenset[str] = frozenset()
         self._used_nonces: set[str] = set()
         self._round_candidates: dict[str, NeighborInfo] = {}
         self._pending_acks: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
+
+        self._retry_stop = threading.Event()
+        self._retry_thread: threading.Thread | None = None
 
         self.channel = VirtualLoRaMeshChannel(
             node_code=node_code,
@@ -111,6 +120,21 @@ class ServicioMallaVecinos:
     @online.setter
     def online(self, value: bool) -> None:
         self.channel.online = value
+
+    def _best_route_hops(self, exclude_nodes: set[str] | frozenset[str] = frozenset()) -> int | None:
+        """Devuelve 0 si este nodo tiene red directa, o los saltos al mejor vecino con ruta."""
+        if self._is_network_up():
+            return 0
+        with self._lock:
+            routes = [
+                info.hops + 1
+                for code, info in self.neighbors.items()
+                if code not in exclude_nodes
+                and info.verified
+                and info.hops is not None
+                and info.hops + 1 < self.max_hops
+            ]
+        return min(routes) if routes else None
 
     def _record_security_rejection(self, reason: str, detail: str) -> None:
         entry = {
@@ -153,7 +177,14 @@ class ServicioMallaVecinos:
         elif msg_type == DISCOVER_REPLY:
             self._on_discover_reply(message, sender_addr, rssi_dbm)
         elif msg_type == RELAY_DATA:
-            self._on_relay_data(message, sender_addr)
+            # Se procesa en un hilo aparte para no bloquear la recepción de DISCOVER_REPLY / RELAY_ACK
+            # si este nodo necesita hacer un salto adicional (multi-hop).
+            threading.Thread(
+                target=self._on_relay_data,
+                args=(message, sender_addr),
+                name=f"mesh-relay-{self.node_code.lower()}",
+                daemon=True,
+            ).start()
         elif msg_type == RELAY_ACK:
             self._on_relay_ack(message)
 
@@ -162,11 +193,15 @@ class ServicioMallaVecinos:
         if not isinstance(nonce, str) or not nonce:
             self._record_security_rejection("missing_nonce", f"discover from={message.get('sender_node')}")
             return
+        exclude = frozenset(message.get("exclude_nodes") or ()) | {message["sender_node"]}
+        direct_up = bool(self._is_network_up())
+        hops = 0 if direct_up else self._best_route_hops(exclude_nodes=exclude)
         reply = {
             "type": DISCOVER_REPLY,
             "sender_node": self.node_code,
             "nonce": nonce,
-            "network_up": bool(self._is_network_up()),
+            "network_up": direct_up,
+            "hops": hops,
             "sent_at": utc_now(),
         }
         self.channel.send_to(sender_addr, reply)
@@ -189,23 +224,57 @@ class ServicioMallaVecinos:
                 )
                 return
 
+            direct_up = bool(message.get("network_up", False))
+            raw_hops = message.get("hops")
+            hops: int | None
+            if direct_up:
+                hops = 0
+            elif isinstance(raw_hops, int) and not isinstance(raw_hops, bool) and raw_hops >= 0:
+                hops = raw_hops
+            else:
+                hops = None
+
             info = NeighborInfo(
                 node_code=sender_node,
                 address=sender_addr,
-                network_up=bool(message.get("network_up", False)),
+                network_up=direct_up,
                 rssi_dbm=rssi_dbm,
                 verified=True,
                 last_seen=utc_now(),
+                hops=hops,
             )
             self.neighbors[sender_node] = info
-            if info.network_up:
+            if sender_node not in self._active_exclude and hops is not None:
                 self._round_candidates[sender_node] = info
+
+    def _send_relay_ack(
+        self,
+        sender_addr: tuple[str, int],
+        target_node: str,
+        message_uid: str,
+        accepted: bool,
+        detail: str,
+    ) -> None:
+        self.channel.send_to(
+            sender_addr,
+            {
+                "type": RELAY_ACK,
+                "sender_node": self.node_code,
+                "target_node": target_node,
+                "message_uid": message_uid,
+                "accepted": bool(accepted),
+                "detail": detail,
+            },
+        )
 
     def _on_relay_data(self, message: dict[str, Any], sender_addr: tuple[str, int]) -> None:
         sender_node = message["sender_node"]
         target_node = message.get("target_node")
         message_uid = message.get("message_uid")
         payload = message.get("payload")
+        ttl = message.get("ttl", 1)
+        visited_raw = message.get("visited") or [sender_node]
+        visited = [str(n) for n in visited_raw]
 
         if target_node != self.node_code:
             return
@@ -214,39 +283,40 @@ class ServicioMallaVecinos:
                 "invalid_relay_payload", f"sender={sender_node} uid={message_uid}"
             )
             return
-
-        if not self._is_network_up():
-            # Este nodo perdió su propia salida al backend: no reenvía ni confirma ACK positivo.
-            self.channel.send_to(
-                sender_addr,
-                {
-                    "type": RELAY_ACK,
-                    "sender_node": self.node_code,
-                    "target_node": sender_node,
-                    "message_uid": message_uid,
-                    "accepted": False,
-                    "detail": "relay_node_offline",
-                },
-            )
+        if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 1:
+            self._send_relay_ack(sender_addr, sender_node, message_uid, False, "ttl_exhausted")
+            return
+        if self.node_code in visited:
+            self._send_relay_ack(sender_addr, sender_node, message_uid, False, "loop_detected")
             return
 
-        accepted, detail = self._forward_to_backend(payload)
-        if accepted:
-            with self._lock:
-                self.seen_relay_uids.add(message_uid)
-                self.relayed_received += 1
+        # 1. Si este nodo tiene conexión directa al backend, intenta subirlo aquí.
+        if self._is_network_up():
+            accepted, detail = self._forward_to_backend(payload)
+            if accepted:
+                with self._lock:
+                    self.seen_relay_uids.add(message_uid)
+                    self.relayed_received += 1
+                self._send_relay_ack(sender_addr, sender_node, message_uid, True, detail)
+                return
+            # Si el backend rechazó/falló y quedan saltos, intenta pasar a otro vecino no visitado.
+            if ttl <= 1:
+                self._send_relay_ack(sender_addr, sender_node, message_uid, False, detail)
+                return
 
-        self.channel.send_to(
-            sender_addr,
-            {
-                "type": RELAY_ACK,
-                "sender_node": self.node_code,
-                "target_node": sender_node,
-                "message_uid": message_uid,
-                "accepted": bool(accepted),
-                "detail": detail,
-            },
-        )
+        # 2. Sin red directa (o falló el envío directo): si quedan saltos (ttl > 1), busca otro vecino.
+        if ttl > 1:
+            next_visited = [*visited, self.node_code]
+            ok, hop_detail = self.relay_payload(payload, ttl=ttl - 1, visited=next_visited)
+            if ok:
+                with self._lock:
+                    self.relayed_forwarded += 1
+                self._send_relay_ack(sender_addr, sender_node, message_uid, True, hop_detail)
+                return
+            self._send_relay_ack(sender_addr, sender_node, message_uid, False, hop_detail)
+            return
+
+        self._send_relay_ack(sender_addr, sender_node, message_uid, False, "relay_node_offline")
 
     def _on_relay_ack(self, message: dict[str, Any]) -> None:
         if message.get("target_node") != self.node_code:
@@ -275,15 +345,49 @@ class ServicioMallaVecinos:
                 return True
             return current >= self.next_retry_at
 
-    def discover_connected_neighbor(self) -> NeighborInfo | None:
-        """Ejecuta una ronda de descubrimiento autenticado buscando un vecino con red."""
+    def start_retry_loop(self, on_neighbor_found: Callable[[NeighborInfo], None] | None = None) -> None:
+        """Inicia un hilo en segundo plano que reintenta descubrir vecinos cada `retry_interval_s`."""
+        with self._lock:
+            if self._retry_thread is not None and self._retry_thread.is_alive():
+                return
+            self._retry_stop.clear()
+
+            def _loop() -> None:
+                while not self._retry_stop.wait(self.retry_interval_s):
+                    if not self.channel.online or self._is_network_up():
+                        continue
+                    neighbor = self.discover_connected_neighbor()
+                    if neighbor is not None and on_neighbor_found is not None:
+                        try:
+                            on_neighbor_found(neighbor)
+                        except Exception:
+                            continue
+
+            self._retry_thread = threading.Thread(
+                target=_loop, name=f"mesh-retry-{self.node_code.lower()}", daemon=True
+            )
+            self._retry_thread.start()
+
+    def stop_retry_loop(self) -> None:
+        self._retry_stop.set()
+        thread = self._retry_thread
+        if thread is not None and thread.is_alive() and threading.current_thread() is not thread:
+            thread.join(timeout=1.0)
+        self._retry_thread = None
+
+    def discover_connected_neighbor(
+        self, *, exclude_nodes: set[str] | frozenset[str] = frozenset()
+    ) -> NeighborInfo | None:
+        """Ejecuta una ronda de descubrimiento autenticado buscando el vecino con menos saltos al backend."""
         if not self.channel.online:
             return None
 
         nonce = secrets.token_hex(16)
         now = time.monotonic()
+        excluded = frozenset(exclude_nodes) | {self.node_code}
         with self._lock:
             self._active_nonce = nonce
+            self._active_exclude = excluded
             self._round_candidates.clear()
             self.last_discovery_at = now
             self.discovery_attempts += 1
@@ -293,6 +397,7 @@ class ServicioMallaVecinos:
                 "type": DISCOVER,
                 "sender_node": self.node_code,
                 "nonce": nonce,
+                "exclude_nodes": sorted(excluded),
                 "sent_at": utc_now(),
             }
         )
@@ -304,21 +409,39 @@ class ServicioMallaVecinos:
         with self._lock:
             self._used_nonces.add(nonce)
             self._active_nonce = None
-            connected = [
+            self._active_exclude = frozenset()
+            candidates = [
                 candidate
                 for candidate in self._round_candidates.values()
-                if candidate.verified and candidate.network_up
+                if candidate.verified
+                and candidate.hops is not None
+                and candidate.node_code not in excluded
             ]
-            if not connected:
+            if not candidates:
                 self.next_retry_at = time.monotonic() + self.retry_interval_s
                 return None
             self.next_retry_at = None
-            connected.sort(key=lambda item: item.rssi_dbm, reverse=True)
-            return connected[0]
+            # Prioriza menor cantidad de saltos (0 = conexión directa primero) y luego mejor RSSI.
+            candidates.sort(key=lambda item: (item.hops if item.hops is not None else 999, -item.rssi_dbm))
+            return candidates[0]
 
-    def relay_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
-        """Descubre un vecino autenticado con red y reenvía el agregado hacia el backend."""
-        neighbor = self.discover_connected_neighbor()
+    def relay_payload(
+        self,
+        payload: dict[str, Any],
+        *,
+        ttl: int | None = None,
+        visited: list[str] | None = None,
+    ) -> tuple[bool, str]:
+        """Descubre un vecino autenticado con ruta al backend y reenvía el agregado (soporta multi-hop)."""
+        hop_ttl = self.max_hops if ttl is None else ttl
+        if hop_ttl < 1:
+            return False, "ttl_exhausted"
+
+        trail = list(visited) if visited is not None else [self.node_code]
+        if self.node_code not in trail:
+            trail.append(self.node_code)
+
+        neighbor = self.discover_connected_neighbor(exclude_nodes=set(trail))
         if neighbor is None:
             return False, "no_connected_neighbor"
 
@@ -333,8 +456,11 @@ class ServicioMallaVecinos:
                 neighbor.address,
                 {
                     "type": RELAY_DATA,
+                    "origin_node": trail[0],
                     "sender_node": self.node_code,
                     "target_node": neighbor.node_code,
+                    "ttl": hop_ttl,
+                    "visited": trail,
                     "message_uid": message_uid,
                     "payload": payload,
                     "sent_at": utc_now(),
@@ -367,9 +493,11 @@ class ServicioMallaVecinos:
                 "discovery_attempts": self.discovery_attempts,
                 "relayed_sent": self.relayed_sent,
                 "relayed_received": self.relayed_received,
+                "relayed_forwarded": self.relayed_forwarded,
                 "security_rejections": len(self.security_log),
                 "retry_scheduled": self.next_retry_at is not None,
             }
 
     def close(self) -> None:
+        self.stop_retry_loop()
         self.channel.close()

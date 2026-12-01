@@ -98,9 +98,10 @@
     panel.hidden = false;
     const enviados = malla.relayed_sent || 0;
     const recibidos = malla.relayed_received || 0;
+    const saltos = malla.relayed_forwarded || 0;
     const rechazos = malla.security_rejections || 0;
     resumen.textContent =
-      `Reenviados: ${enviados} · Recibidos: ${recibidos} · Rechazos seguridad: ${rechazos}`;
+      `Enviados: ${enviados} · Recibidos: ${recibidos} · Multi-hop: ${saltos} · Rechazos seguridad: ${rechazos}`;
 
     lista.textContent = "";
     const vecinos = Object.values(malla.neighbors || {});
@@ -115,9 +116,11 @@
       const li = document.createElement("li");
       li.className = "malla-item";
       const verificado = v.verified ? "Verificado ✓" : "Sin verificar";
-      const redTxt = v.network_up ? "Con red" : "Sin red";
+      let rutaTxt = "Sin red";
+      if (v.network_up) rutaTxt = "Con red (directo)";
+      else if (typeof v.hops === "number") rutaTxt = `Ruta multi-hop (${v.hops} salto${v.hops === 1 ? "" : "s"})`;
       const rssi = v.rssi_dbm !== undefined ? `${v.rssi_dbm} dBm` : "—";
-      li.textContent = `${v.node_code} · ${verificado} · ${redTxt} · ${rssi}`;
+      li.textContent = `${v.node_code} · ${verificado} · ${rutaTxt} · ${rssi}`;
       lista.appendChild(li);
     }
   }

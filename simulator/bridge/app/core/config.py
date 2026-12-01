@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     lora_max_payload_bytes: int = 1200
     lora_seed: int | None = None
 
+    # Servicio independiente de malla LoRa entre nodos vecinos (US14 / US19).
+    mesh_host: str = "0.0.0.0"
+    mesh_port: int | None = None
+    mesh_peers: str = ""
+    mesh_key: str = "sentinel-mesh-shared-key"
+    mesh_discovery_timeout_s: float = 0.6
+    mesh_relay_timeout_s: float = 3.0
+    mesh_retry_interval_s: float = 10.0
+
     # Firebase Authentication para la página de login. La API key y demás valores son
     # identificadores públicos del proyecto; la seguridad la aplica la verificación del token.
     firebase_api_key: str = ""
@@ -67,6 +76,20 @@ def parse_node_tokens(spec: str | None) -> dict[str, str]:
             raise ValueError(f"Token de nodo mal formado para '{nodo or '?'}'")
         tokens[nodo] = token
     return tokens
+
+
+def parse_mesh_peers(spec: str | None) -> list[tuple[str, int]]:
+    """Parsea 'bridge-2:9302,bridge-3:9303' en una lista de (host, port)."""
+    peers: list[tuple[str, int]] = []
+    if not spec:
+        return peers
+    for item in spec.split(","):
+        cleaned = item.strip()
+        if not cleaned or ":" not in cleaned:
+            continue
+        host, _, port_str = cleaned.rpartition(":")
+        peers.append((host.strip(), int(port_str.strip())))
+    return peers
 
 
 @lru_cache

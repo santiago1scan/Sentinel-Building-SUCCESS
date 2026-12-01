@@ -56,6 +56,13 @@ class ServicioIngesta:
             por_mqtt = self._entregador.enviar_mqtt_pendientes()
             entregados = en_tiempo_real | por_mqtt
 
+            por_malla: set[str] = set()
+            for agregado in agregados:
+                uid = agregado["message_uid"]
+                if uid not in entregados and self._entregador.enviar_malla(uid, agregado):
+                    por_malla.add(uid)
+            entregados |= por_malla
+
             lora_enviados = 0
             for agregado in agregados:
                 if agregado["message_uid"] not in entregados and \
@@ -68,6 +75,7 @@ class ServicioIngesta:
                 "nodes": len(agregados),
                 "rest_realtime": len(en_tiempo_real),
                 "mqtt_catch_up": len(por_mqtt),
+                "lora_mesh_relay": len(por_malla),
                 "lora_summary": lora_enviados,
                 "storage": self.almacenamiento(),
             }

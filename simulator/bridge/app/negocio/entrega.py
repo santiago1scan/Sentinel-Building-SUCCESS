@@ -13,6 +13,7 @@ from app.datos.canales.mqtt_nodos import MQTT_OK, EnlaceMqttNodo
 from app.datos.canales.rest_client import RestClient
 from app.datos.repositorios.bitacora_repo import BitacoraRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
+from app.negocio.malla_vecinos import ServicioMallaVecinos
 from app.negocio.resumen_lora import construir_resumen_lora
 
 
@@ -26,6 +27,8 @@ class Entregador:
         enlaces: dict[str, EnlaceMqttNodo],
         tokens: dict[str, str],
         lora: LoraCanal,
+        malla: ServicioMallaVecinos | None = None,
+        nodo_propio: str = "",
     ) -> None:
         self._outbox = outbox
         self._bitacora = bitacora
@@ -33,6 +36,17 @@ class Entregador:
         self._enlaces = enlaces
         self._tokens = tokens
         self._lora = lora
+        self._malla = malla
+        self._nodo_propio = nodo_propio
+        self._ultimas: dict[str, str | None] = {
+            "rest": None,
+            "mqtt": None,
+            "lora_mesh": None,
+            "lora": None,
+        }
+
+    def asignar_malla(self, malla: ServicioMallaVecinos | None) -> None:
+        self._malla = malla
 
     def enviar_rest(self, uid: str, agregado: dict[str, Any]) -> bool:
         if not self._rest.configurado:
@@ -51,6 +65,40 @@ class Entregador:
         ok, detalle = self._rest.enviar(saliente, token)
         if ok:
             self._outbox.mark_sent(uid, "sent_rest", detalle)
+            self._ultimas["rest"] = now_utc()
+        else:
+            self._outbox.mark_attempt(uid, detalle)
+        return ok
+
+    def enviar_rest_relay(self, agregado: dict[str, Any]) -> tuple[bool, str]:
+        """Reenvía al backend un agregado recibido de un vecino usando el token propio (US17)."""
+        if not self._rest.configurado:
+            return False, "rest_unconfigured"
+        token = self._tokens.get(self._nodo_propio)
+        if not token:
+            return False, f"sin token propio para {self._nodo_propio}"
+        saliente = {
+            **agregado,
+            "delivery_status": "relayed",
+            "transport": "lora_relay",
+            "sent_at": now_utc(),
+        }
+        ok, detalle = self._rest.enviar(saliente, token)
+        if ok:
+            self._bitacora.log("INFO", f"LoRa Mesh relay entregado al backend: {agregado.get('message_uid')}")
+        else:
+            self._bitacora.log("WARN", f"LoRa Mesh relay falló en backend: {detalle}")
+        return ok, detalle
+
+    def enviar_malla(self, uid: str, agregado: dict[str, Any]) -> bool:
+        """Intenta reenviar el agregado a través de un vecino autenticado en la malla LoRa."""
+        if self._malla is None or not self._malla.online:
+            return False
+        ok, detalle = self._malla.relay_payload(agregado)
+        if ok:
+            self._outbox.mark_sent(uid, "sent_lora_relay", detalle)
+            self._ultimas["lora_mesh"] = now_utc()
+            self._bitacora.log("INFO", f"LoRa Mesh {detalle}")
         else:
             self._outbox.mark_attempt(uid, detalle)
         return ok
@@ -73,6 +121,7 @@ class Entregador:
             rc = enlace.publicar(payload)
             if rc == MQTT_OK:
                 self._outbox.mark_sent(uid, "sent_mqtt", "mqtt:accepted")
+                self._ultimas["mqtt"] = now_utc()
                 entregados.add(uid)
             else:
                 self._outbox.mark_attempt(uid, str(rc))
@@ -80,8 +129,13 @@ class Entregador:
 
     def enviar_lora(self, agregado: dict[str, Any]) -> bool:
         resultado = self._lora.transmitir_resumen(construir_resumen_lora(agregado))
+        if resultado.success:
+            self._ultimas["lora"] = now_utc()
         self._bitacora.log("INFO", f"LoRa {resultado.reason} latency_ms={resultado.latency_ms}")
         return resultado.success
+
+    def ultimas_entregas(self) -> dict[str, str | None]:
+        return dict(self._ultimas)
 
     def nodos_configurados(self) -> list[str]:
         return sorted(self._tokens)
