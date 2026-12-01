@@ -125,6 +125,26 @@ class Handler(BaseHTTPRequestHandler):
         print(f"bridge-api | {self.service.node_code} | {fmt % args}")
 
 
+def _parse_mesh_peers(spec: str) -> list[tuple[str, int]]:
+    peers: list[tuple[str, int]] = []
+    for item in spec.split(","):
+        cleaned = item.strip()
+        if not cleaned or ":" not in cleaned:
+            continue
+        host, _, port_str = cleaned.rpartition(":")
+        peers.append((host.strip(), int(port_str.strip())))
+    return peers
+
+
+def _parse_peer_tokens(spec: str) -> dict[str, str]:
+    tokens: dict[str, str] = {}
+    for item in spec.split(","):
+        node, sep, token = item.strip().partition("=")
+        if sep and node.strip() and token.strip():
+            tokens[node.strip()] = token.strip()
+    return tokens
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sentinel Bridge Monolith")
     parser.add_argument("--node", choices=tuple(NODES), required=True)
@@ -137,12 +157,23 @@ def main() -> None:
     parser.add_argument("--receiver-port", type=int, default=9200)
     parser.add_argument("--shared-key", default=os.getenv("SENTINEL_LORA_KEY", "sentinel-simulator-shared-key"))
     parser.add_argument("--lora-loss-rate", type=float, default=0.0)
+    parser.add_argument("--mesh-host", default="127.0.0.1")
+    parser.add_argument("--mesh-port", type=int, default=None)
+    parser.add_argument("--mesh-peers", default="")
+    parser.add_argument("--mesh-key", default=os.getenv("SENTINEL_MESH_KEY", ""))
+    parser.add_argument("--peer-tokens", default=os.getenv("SENTINEL_NODE_TOKENS", ""))
     args = parser.parse_args()
 
+    mesh_key = args.mesh_key.encode("utf-8") if args.mesh_key else args.shared_key.encode("utf-8")
     Handler.service = BridgeService(
         args.node, Path(args.data_dir), args.backend_url, args.node_token,
         args.receiver_host, args.receiver_port, args.shared_key.encode("utf-8"),
         loss_rate=args.lora_loss_rate,
+        mesh_host=args.mesh_host,
+        mesh_port=args.mesh_port,
+        mesh_peers=_parse_mesh_peers(args.mesh_peers),
+        mesh_key=mesh_key,
+        peer_tokens=_parse_peer_tokens(args.peer_tokens),
     )
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Bridge Monolith {args.node}: http://{args.host}:{args.port}")

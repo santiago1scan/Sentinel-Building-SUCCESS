@@ -15,6 +15,7 @@ from app.core.time_utils import utc_now
 from app.datos.canales.lora_udp import VirtualSX1262
 from app.datos.repositorios.sqlite_store import StorageLimitReached, StorageWriteError, SummaryStore
 from app.negocio.aggregation import aggregate_for_bridge
+from app.negocio.malla_vecinos import ServicioMallaVecinos
 
 
 class BridgeRadio:
@@ -78,13 +79,22 @@ class BridgeService:
     def __init__(self, node_code: str, data_dir: Path, backend_url: str | None,
                  node_token: str, receiver_host: str, receiver_port: int,
                  shared_key: bytes, capacity_gb: float = 128.0,
-                 limit_ratio: float = 0.70, loss_rate: float = 0.0) -> None:
+                 limit_ratio: float = 0.70, loss_rate: float = 0.0,
+                 mesh_host: str = "127.0.0.1", mesh_port: int | None = None,
+                 mesh_peers: list[tuple[str, int]] | None = None,
+                 mesh_key: bytes | None = None,
+                 peer_tokens: dict[str, str] | None = None,
+                 mesh_discovery_timeout_s: float = 0.5,
+                 mesh_relay_timeout_s: float = 2.0,
+                 mesh_retry_interval_s: float = 10.0) -> None:
         if node_code not in NODES:
             raise ValueError(f"Nodo desconocido: {node_code}")
         self.node_code = node_code
         self.store = SummaryStore(data_dir / f"{node_code.lower()}_summary.db", capacity_gb, limit_ratio)
         self.backend_url = backend_url.rstrip("/") if backend_url else None
         self.node_token = node_token
+        self.peer_tokens = dict(peer_tokens or {})
+        self.peer_tokens.setdefault(node_code, node_token)
         self.radio = BridgeRadio(node_code, receiver_host, receiver_port, shared_key, loss_rate)
         self.network_up = True
         self.online = True
@@ -92,16 +102,33 @@ class BridgeService:
         self.anomalies: set[str] = set()
         self.last_sync = "startup"
         self.lock = threading.RLock()
+        self.mesh: ServicioMallaVecinos | None = None
+        if mesh_port is not None:
+            self.mesh = ServicioMallaVecinos(
+                node_code=node_code,
+                bind_host=mesh_host,
+                bind_port=mesh_port,
+                peers=list(mesh_peers or []),
+                shared_key=mesh_key or shared_key,
+                is_network_up=lambda: self.online and self.network_up,
+                forward_to_backend=self._send_rest,
+                discovery_timeout_s=mesh_discovery_timeout_s,
+                relay_timeout_s=mesh_relay_timeout_s,
+                retry_interval_s=mesh_retry_interval_s,
+                loss_rate=loss_rate,
+            )
 
     def _send_rest(self, payload: dict[str, Any]) -> tuple[bool, str]:
         if not self.network_up or not self.backend_url:
             return False, "rest_unavailable"
+        origin_node = payload["bridges"][0]["node_code"]
+        token = self.peer_tokens.get(origin_node, self.node_token)
         outgoing = dict(payload)
         outgoing.update(delivery_status="realtime", transport="rest", sent_at=utc_now())
         request = urllib.request.Request(
             telemetry_endpoint(self.backend_url),
             data=json.dumps(outgoing, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Node-Token": self.node_token},
+            headers={"Content-Type": "application/json", "X-Node-Token": token},
             method="POST",
         )
         try:
@@ -124,6 +151,17 @@ class BridgeService:
             self.store.log_sync(uid, self.node_code, "rest", "accepted")
             self.last_sync = "rest"
             return True
+
+        # Si el nodo perdió red, intenta descubrir un vecino autenticado en el servicio
+        # independiente de malla LoRa antes de recurrir al canal del brigadista.
+        if not self.network_up and self.mesh is not None and self.mesh.online:
+            relayed, relay_detail = self.mesh.relay_payload(payload)
+            if relayed:
+                self.store.mark_summary(uid, "sent_lora_relay", relay_detail)
+                self.store.log_sync(uid, self.node_code, "lora_mesh", "accepted")
+                self.last_sync = "lora_relay"
+                return True
+            self.store.log_sync(uid, self.node_code, "lora_mesh", "retry")
 
         if payload.get("priority") == "normal":
             self.store.mark_summary(uid, "pending", f"Backend={detail}")
@@ -210,6 +248,10 @@ class BridgeService:
         if action == "lora":
             self.radio.online = value
             return 0
+        if action == "mesh":
+            if self.mesh is not None:
+                self.mesh.online = value
+            return 0
         raise ValueError(f"Acción no soportada: {action}")
 
     def status(self) -> dict[str, Any]:
@@ -218,8 +260,11 @@ class BridgeService:
             "network_up": self.network_up, "anomalies": sorted(self.anomalies),
             "last_sync": self.last_sync, "lora_up": self.radio.online,
             "lora_acks": dict(self.radio.acks), "storage": self.store.status(),
+            "mesh": self.mesh.status() if self.mesh is not None else None,
         }
 
     def close(self) -> None:
+        if self.mesh is not None:
+            self.mesh.close()
         self.radio.close()
         self.store.close()

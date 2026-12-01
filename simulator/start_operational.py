@@ -66,6 +66,8 @@ def main() -> None:
     parser.add_argument("--bridge-2-port", type=int, default=8992)
     parser.add_argument("--brigadist-port", type=int, default=8993)
     parser.add_argument("--radio-port", type=int, default=9200)
+    parser.add_argument("--mesh-1-port", type=int, default=9301)
+    parser.add_argument("--mesh-2-port", type=int, default=9302)
     parser.add_argument(
         "--backend-url",
         default=os.getenv("SENTINEL_BACKEND_URL", DEFAULT_BACKEND),
@@ -106,13 +108,20 @@ def main() -> None:
             "--history", str(runtime / "brigadist_alerts.json"), script="main.py", env=shared_env,
         ))
 
+        mesh_configs = {
+            "NODE-FLOOR-1": (args.mesh_1_port, f"{args.host}:{args.mesh_2_port}"),
+            "NODE-FLOOR-2": (args.mesh_2_port, f"{args.host}:{args.mesh_1_port}"),
+        }
         for node, port in (
             ("NODE-FLOOR-1", args.bridge_1_port),
             ("NODE-FLOOR-2", args.bridge_2_port),
         ):
+            mesh_port, mesh_peers = mesh_configs[node]
             command = [
                 "--node", node, "--host", args.host, "--port", str(port), "--data-dir", str(runtime),
                 "--receiver-port", str(args.radio_port),
+                "--mesh-host", args.host, "--mesh-port", str(mesh_port),
+                "--mesh-peers", mesh_peers,
             ]
             if backend_url:
                 command.extend([
