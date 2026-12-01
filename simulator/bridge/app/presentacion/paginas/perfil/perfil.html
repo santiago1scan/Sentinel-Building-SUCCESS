@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% from "_componentes/macros.html" import encabezado, indicador, pie, seccion, campo %}
+{% from "_componentes/macros.html" import encabezado, estado_red, indicador, pie, seccion, campo %}
 
 {% block titulo %}Sentinel Building — Perfil y registro del nodo{% endblock %}
 {% block estilos %}<link rel="stylesheet" href="/paginas/perfil/perfil.css">{% endblock %}
@@ -9,6 +9,8 @@
     <a class="dashboard-link" href="/">← Lecturas</a>
     <button id="salir" class="button-danger" type="button">Cerrar sesión</button>
   {% endcall %}
+
+  {{ estado_red() }}
 
   {% call seccion("cuenta", "Mi cuenta", "Datos de tu sesión de Firebase") %}
     <article class="tarjeta">
@@ -55,6 +57,7 @@
 {% endblock %}
 
 {% block scripts %}
+  <script src="/static/js/red.js" defer></script>
 {% raw %}
   <script type="module">
     // Página protegida: sin sesión de Firebase vuelve a /login. Las operaciones las protege el

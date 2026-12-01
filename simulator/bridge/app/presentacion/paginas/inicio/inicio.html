@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% from "_componentes/macros.html" import encabezado, indicador, pie, seccion, tarjeta_grafica %}
+{% from "_componentes/macros.html" import encabezado, estado_red, indicador, pie, seccion, tarjeta_grafica %}
 
 {% block titulo %}Sentinel Building — Lecturas del nodo{% endblock %}
 {% block estilos %}<link rel="stylesheet" href="/paginas/inicio/inicio.css">{% endblock %}
@@ -14,6 +14,8 @@
       Perfil
     </a>
   {% endcall %}
+
+  {{ estado_red() }}
 
   <section class="toolbar" aria-label="Nodo y ventana de tiempo">
     {{ indicador(titulo="Nodo " ~ nodo, detalle="Cargando…", clase="online", id_detalle="estado") }}
@@ -40,6 +42,7 @@
 {% endblock %}
 
 {% block scripts %}
+  <script src="/static/js/red.js" defer></script>
 {% raw %}
   <script>
     "use strict";

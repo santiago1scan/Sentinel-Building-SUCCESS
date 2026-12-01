@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import Settings, get_settings
 from app.core.contenedor import crear_contenedor
 from app.presentacion.archivos import SoloHojasYScripts
-from app.presentacion.routers import health, inicio, login, perfil, readings
+from app.presentacion.routers import conectividad, health, inicio, login, perfil, readings
 
 
 PRESENTACION = Path(__file__).resolve().parent / "presentacion"
@@ -28,6 +28,7 @@ def crear_app(ajustes: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Sentinel bridge (monolito)", lifespan=lifespan)
     app.include_router(health.router)
+    app.include_router(conectividad.router)
     app.include_router(readings.router)
     app.include_router(login.router)
     app.include_router(inicio.router)

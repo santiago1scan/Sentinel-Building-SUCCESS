@@ -321,3 +321,99 @@
       .active-timer { text-align: left; }
       .section-heading { align-items: flex-start; flex-direction: column; }
     }
+
+
+    .status-dot.offline { background: var(--red); box-shadow: 0 0 0 4px rgb(242 120 112 / 14%); }
+
+    .red-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 14px 0 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgb(23 30 25 / 88%);
+      box-shadow: var(--shadow);
+    }
+    .red-panel[data-estado="en_linea"] { border-left: 4px solid var(--green); }
+    .red-panel[data-estado="relay"] { border-left: 4px solid var(--gold); }
+    .red-panel[data-estado="parcial"] { border-left: 4px solid var(--gold); }
+    .red-panel[data-estado="sin_conexion"] { border-left: 4px solid var(--red); }
+
+    .red-cabecera {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .canales-lista {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: .8rem;
+      background: rgb(16 21 17 / 70%);
+      color: var(--text);
+    }
+    .chip .chip-estado { color: var(--muted); }
+    .chip[data-estado="uso"] { border-color: var(--green); background: rgb(37 69 47 / 55%); }
+    .chip[data-estado="uso"] .chip-estado { color: var(--green); font-weight: 700; }
+    .chip[data-estado="activo"] { border-color: #3f5c47; }
+    .chip[data-estado="activo"] .chip-estado { color: var(--green); }
+    .chip[data-estado="caido"] { border-color: #7c4440; }
+    .chip[data-estado="caido"] .chip-estado { color: var(--red); }
+    .chip[data-estado="respaldo"] { border-color: #466078; }
+    .chip[data-estado="respaldo"] .chip-estado { color: var(--blue); }
+
+    .aviso-banner {
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: .86rem;
+      line-height: 1.4;
+    }
+    .aviso-relay {
+      border: 1px solid rgb(228 197 111 / 45%);
+      background: rgb(228 197 111 / 12%);
+      color: #f6e4b2;
+    }
+    .aviso-alerta {
+      border: 1px solid rgb(242 120 112 / 50%);
+      background: rgb(242 120 112 / 14%);
+      color: #ffd7d4;
+    }
+
+    .malla-card {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgb(16 21 17 / 65%);
+    }
+    .malla-cabecera {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: .84rem;
+    }
+    .malla-lista {
+      margin: 0;
+      padding-left: 18px;
+      font-size: .82rem;
+      color: var(--text);
+    }
+    .malla-vacio { color: var(--muted); list-style: none; margin-left: -18px; }

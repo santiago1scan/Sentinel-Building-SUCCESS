@@ -20,7 +20,12 @@ from typing import Any, Callable
 
 from app.datos.canales.rest_client import RestClient
 
-NOMBRES = {"rest": "REST", "mqtt": "MQTT", "lora": "LoRa"}
+NOMBRES = {
+    "rest": "REST",
+    "mqtt": "MQTT",
+    "lora_mesh": "LoRa Mesh",
+    "lora": "LoRa Brigadista",
+}
 
 
 def _edad_s(hora: str | None, ahora: datetime) -> float | None:
@@ -32,15 +37,33 @@ def _edad_s(hora: str | None, ahora: datetime) -> float | None:
         return None
 
 
+def _vecino_relay_activo(malla: dict[str, Any] | None) -> str | None:
+    if not malla or not malla.get("online"):
+        return None
+    vecinos = malla.get("neighbors") or {}
+    candidatos = [
+        info for info in vecinos.values()
+        if isinstance(info, dict) and info.get("verified") and info.get("network_up")
+    ]
+    if not candidatos:
+        return None
+    candidatos.sort(key=lambda item: float(item.get("rssi_dbm", -120.0)), reverse=True)
+    return str(candidatos[0].get("node_code", "")) or None
+
+
 class ServicioConectividad:
     def __init__(self, *, rest: RestClient, estado_mqtt: Callable[[], dict[str, bool]],
                  ultimas_entregas: Callable[[], dict[str, str | None]] = lambda: {},
+                 estado_malla: Callable[[], dict[str, Any] | None] = lambda: None,
+                 alertas_activas: Callable[[], list[dict[str, Any]]] = lambda: [],
                  vigencia_s: float = 8.0, ventana_s: float = 90.0,
                  reloj: Callable[[], float] = time.monotonic,
                  ahora: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self._rest = rest
         self._estado_mqtt = estado_mqtt
         self._ultimas = ultimas_entregas
+        self._estado_malla = estado_malla
+        self._alertas_activas = alertas_activas
         self._vigencia = vigencia_s
         self._ventana = ventana_s
         self._reloj = reloj
@@ -62,6 +85,9 @@ class ServicioConectividad:
     def estado(self) -> dict[str, Any]:
         backend = self._backend()
         mqtt = self._estado_mqtt()
+        malla = self._estado_malla()
+        alertas = list(self._alertas_activas())
+
         canales_red = ([backend["alcanzable"]] if backend["configurado"] else []) + list(mqtt.values())
         activos = sum(1 for ok in canales_red if ok)
         if not canales_red or activos == 0:
@@ -77,14 +103,36 @@ class ServicioConectividad:
         recientes = {c: e for c, e in edades.items() if e is not None and e <= self._ventana}
         en_uso = min(recientes, key=recientes.get) if recientes else None
 
+        relay_vecino = _vecino_relay_activo(malla)
+        modo_relay = nivel == "sin_conexion" and (en_uso == "lora_mesh" or relay_vecino is not None)
+        if modo_relay:
+            nivel = "relay"
+
+        malla_conectada: bool | None
+        if malla is None:
+            malla_conectada = None
+        else:
+            malla_conectada = bool(malla.get("online")) and relay_vecino is not None
+
         canales = {
             "rest": {"conectado": backend["alcanzable"] if backend["configurado"] else None},
             "mqtt": {"conectado": (all(mqtt.values()) if mqtt else None)},
-            "lora": {"conectado": None},  # respaldo virtual: sin enlace que medir
+            "lora_mesh": {"conectado": malla_conectada},
+            "lora": {"conectado": None},  # respaldo virtual hacia brigadista: sin enlace que medir
         }
         for nombre, info in canales.items():
             info["ultima_entrega"] = ultimas.get(nombre)
             info["en_uso"] = nombre == en_uso
-        return {"estado": nivel, "en_uso": en_uso, "canales": canales,
-                "canales_activos": activos, "canales_total": len(canales_red),
-                "backend": backend, "mqtt": mqtt}
+        return {
+            "estado": nivel,
+            "en_uso": en_uso,
+            "modo_relay": modo_relay,
+            "relay_vecino": relay_vecino,
+            "canales": canales,
+            "canales_activos": activos,
+            "canales_total": len(canales_red),
+            "backend": backend,
+            "mqtt": mqtt,
+            "malla": malla,
+            "alertas": alertas,
+        }

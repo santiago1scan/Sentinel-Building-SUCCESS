@@ -82,3 +82,36 @@ def test_lora_en_uso_cuando_solo_el_respaldo_entrega():
     estado = con_entregas({"lora": hace(10)}, rest=RestFalso(alcanzable=False), mqtt={"N1": False}).estado()
 
     assert estado["en_uso"] == "lora" and estado["estado"] == "sin_conexion"
+
+
+
+def test_modo_relay_cuando_sin_wifi_pero_vecino_malla_conectado():
+    malla = {
+        "online": True,
+        "neighbors": {
+            "NODE-FLOOR-2": {
+                "node_code": "NODE-FLOOR-2",
+                "verified": True,
+                "network_up": True,
+                "rssi_dbm": -76.5,
+            }
+        },
+        "relayed_sent": 2,
+        "relayed_received": 0,
+        "security_rejections": 1,
+    }
+    s = ServicioConectividad(
+        rest=RestFalso(alcanzable=False),
+        estado_mqtt=lambda: {"NODE-FLOOR-1": False},
+        ultimas_entregas=lambda: {"lora_mesh": hace(10)},
+        estado_malla=lambda: malla,
+        ahora=lambda: AHORA,
+    )
+    estado = s.estado()
+    assert estado["estado"] == "relay"
+    assert estado["modo_relay"] is True
+    assert estado["relay_vecino"] == "NODE-FLOOR-2"
+    assert estado["en_uso"] == "lora_mesh"
+    assert estado["canales"]["lora_mesh"]["conectado"] is True
+    assert estado["canales"]["lora_mesh"]["en_uso"] is True
+    assert estado["canales"]["lora"]["en_uso"] is False

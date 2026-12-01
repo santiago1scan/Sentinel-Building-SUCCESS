@@ -60,3 +60,42 @@
 {% macro tarjeta_grafica(nombre) -%}
 <article class="grafica-card"><div class="grafica" data-grafica="{{ nombre }}"></div></article>
 {%- endmacro %}
+
+{# Panel de estado de red, canales (incluyendo LoRa Mesh vs LoRa Brigadista), alertas y malla de vecinos. #}
+{% macro estado_red() -%}
+<section id="red" class="red-panel" data-estado="sin_conexion" aria-label="Estado de conectividad y canales">
+  <div class="red-cabecera">
+    <div class="sim-state">
+      <span id="redPunto" class="status-dot" aria-hidden="true"></span>
+      <div>
+        <div id="redTitulo" class="state-title">Comprobando red…</div>
+        <div id="redDetalle" class="state-detail" role="status">Consultando canales del bridge</div>
+      </div>
+    </div>
+    <ul class="canales-lista" aria-label="Canales de envío">
+      <li class="chip" data-canal="rest" data-estado="desconocido"><strong>REST</strong> <span class="chip-estado">—</span></li>
+      <li class="chip" data-canal="mqtt" data-estado="desconocido"><strong>MQTT</strong> <span class="chip-estado">—</span></li>
+      <li class="chip" data-canal="lora_mesh" data-estado="desconocido"><strong>LoRa Mesh</strong> <span class="chip-estado">—</span></li>
+      <li class="chip" data-canal="lora" data-estado="respaldo"><strong>LoRa Brigadista</strong> <span class="chip-estado">respaldo</span></li>
+    </ul>
+  </div>
+
+  <div id="avisoRelay" class="aviso-banner aviso-relay" role="status" hidden>
+    <strong>Modo relay activo (NODE_RELAY_MODE):</strong>
+    <span id="avisoRelayTexto">Sin conexión Wi-Fi directa, reenviando a través de un nodo vecino.</span>
+  </div>
+
+  <div id="avisoAlertas" class="aviso-banner aviso-alerta" role="alert" hidden>
+    <strong>Alertas activas:</strong>
+    <span id="avisoAlertasTexto"></span>
+  </div>
+
+  <div id="panelMalla" class="malla-card" hidden>
+    <div class="malla-cabecera">
+      <strong>Malla de vecinos (LoRa Mesh)</strong>
+      <span id="mallaResumen" class="state-detail"></span>
+    </div>
+    <ul id="mallaVecinos" class="malla-lista"></ul>
+  </div>
+</section>
+{%- endmacro %}

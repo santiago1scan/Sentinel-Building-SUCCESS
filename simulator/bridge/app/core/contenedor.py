@@ -14,6 +14,7 @@ from app.datos.repositorios.lecturas_repo import LecturasRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
 from app.datos.repositorios.registro_repo import RegistroRepo
 from app.negocio.catalogo import cargar_catalogo
+from app.negocio.conectividad import ServicioConectividad
 from app.negocio.entrega import Entregador
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
@@ -27,6 +28,7 @@ class Contenedor:
     enlaces: dict[str, EnlaceMqttNodo]
     graficas: ServicioGraficas
     registro: ServicioRegistro
+    conectividad: ServicioConectividad
 
     def cerrar(self) -> None:
         for enlace in list(self.enlaces.values()):
@@ -72,10 +74,11 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
                 anterior.cerrar()
             bitacora.log("INFO", f"MQTT del nodo {codigo} reconfigurado con la nueva credencial")
 
+    rest_client = RestClient(ajustes.api_url, ajustes.api_path, ajustes.api_timeout)
     entregador = Entregador(
         outbox=outbox,
         bitacora=bitacora,
-        rest=RestClient(ajustes.api_url, ajustes.api_path, ajustes.api_timeout),
+        rest=rest_client,
         enlaces=enlaces,
         tokens=tokens,
         lora=LoraCanal(
@@ -105,4 +108,15 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         aplicar_credencial=aplicar_credencial,
         tiene_token=lambda codigo: codigo in tokens,
     )
-    return Contenedor(db=db, ingesta=ingesta, enlaces=enlaces, graficas=graficas, registro=registro)
+    conectividad = ServicioConectividad(
+        rest=rest_client,
+        estado_mqtt=entregador.estado_mqtt,
+    )
+    return Contenedor(
+        db=db,
+        ingesta=ingesta,
+        enlaces=enlaces,
+        graficas=graficas,
+        registro=registro,
+        conectividad=conectividad,
+    )
