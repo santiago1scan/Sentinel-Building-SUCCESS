@@ -38,6 +38,7 @@ class IngestOut(BaseModel):
     nodes: int
     rest_realtime: int
     mqtt_catch_up: int
+    lora_mesh_relay: int = 0
     lora_summary: int
     storage: AlmacenamientoOut
 

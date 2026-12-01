@@ -131,7 +131,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             peers=parse_mesh_peers(ajustes.mesh_peers),
             shared_key=ajustes.mesh_key.encode("utf-8"),
             is_network_up=lambda: bool(conectividad._backend()["alcanzable"]),
-            forward_to_backend=entregador.enviar_rest_relay,
+            forward_to_backend=entregador.enviar_relay_al_backend,
             discovery_timeout_s=ajustes.mesh_discovery_timeout_s,
             relay_timeout_s=ajustes.mesh_relay_timeout_s,
             retry_interval_s=ajustes.mesh_retry_interval_s,

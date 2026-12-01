@@ -156,9 +156,14 @@ class BridgeService:
             self.last_sync = "rest"
             return True
 
-        # Si el nodo perdió red, intenta descubrir un vecino autenticado en el servicio
-        # independiente de malla LoRa antes de recurrir al canal del brigadista.
-        if not self.network_up and self.mesh is not None and self.mesh.online:
+        # En emergencia/caída de Wi-Fi, la malla LoRa solo reenvía eventos out_of_range;
+        # los resúmenes normales (half_hour_summary) se conservan en SQLite hasta recuperar red.
+        if (
+            not self.network_up
+            and self.mesh is not None
+            and self.mesh.online
+            and payload.get("message_type") == "out_of_range"
+        ):
             relayed, relay_detail = self.mesh.relay_payload(payload)
             if relayed:
                 self.store.mark_summary(uid, "sent_lora_relay", relay_detail)

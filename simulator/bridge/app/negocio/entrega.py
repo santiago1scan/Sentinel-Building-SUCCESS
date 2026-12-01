@@ -17,6 +17,14 @@ from app.negocio.malla_vecinos import ServicioMallaVecinos
 from app.negocio.resumen_lora import construir_resumen_lora
 
 
+def _es_emergencia(agregado: dict[str, Any]) -> bool:
+    return (
+        agregado.get("message_type") == "out_of_range"
+        or agregado.get("delivery_policy") == "immediate"
+        or agregado.get("priority") in {"high", "critical"}
+    )
+
+
 class Entregador:
     def __init__(
         self,
@@ -90,9 +98,32 @@ class Entregador:
             self._bitacora.log("WARN", f"LoRa Mesh relay falló en backend: {detalle}")
         return ok, detalle
 
+    def enviar_relay_al_backend(self, agregado: dict[str, Any]) -> tuple[bool, str]:
+        """Sube al backend un paquete recibido por malla LoRa: MQTT primero para emergencias, luego REST."""
+        if _es_emergencia(agregado):
+            enlace = self._enlaces.get(self._nodo_propio)
+            if enlace is not None and enlace.conectado():
+                saliente = {
+                    **agregado,
+                    "delivery_status": "relayed",
+                    "transport": "lora_relay",
+                    "sent_at": now_utc(),
+                }
+                rc = enlace.publicar(saliente)
+                if rc == MQTT_OK:
+                    self._bitacora.log(
+                        "INFO",
+                        f"LoRa Mesh relay publicado por MQTT ({self._nodo_propio}): {agregado.get('message_uid')}",
+                    )
+                    return True, "mqtt:relayed"
+                self._bitacora.log("WARN", f"LoRa Mesh relay MQTT rc={rc}; intentando REST")
+        return self.enviar_rest_relay(agregado)
+
     def enviar_malla(self, uid: str, agregado: dict[str, Any]) -> bool:
-        """Intenta reenviar el agregado a través de un vecino autenticado en la malla LoRa."""
+        """Reenvía por malla LoRa solo emergencias (out_of_range / immediate); resúmenes normales quedan en SQLite."""
         if self._malla is None or not self._malla.online:
+            return False
+        if not _es_emergencia(agregado):
             return False
         ok, detalle = self._malla.relay_payload(agregado)
         if ok:

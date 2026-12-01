@@ -16,6 +16,8 @@ from app.services.mqtt_topics import (
 
 logger = logging.getLogger(__name__)
 
+ACCEPTED_MESSAGE_TYPES = frozenset({"telemetry_aggregate", "out_of_range", "half_hour_summary"})
+
 
 class MQTTConsumerService:
     """Service to consume telemetry messages from MQTT broker."""
@@ -71,7 +73,7 @@ class MQTTConsumerService:
             if topic_parts is None:
                 logger.warning(f"⚠️  Topic no válido para telemetría: {topic}")
                 return
-            _, topic_node_code = topic_parts
+            topic_building_code, topic_node_code = topic_parts
 
             # Parse JSON payload
             try:
@@ -80,8 +82,8 @@ class MQTTConsumerService:
                 logger.warning(f"⚠️  No se pudo parsear JSON en {topic}: {e}")
                 return
 
-            # Only process telemetry_aggregate messages
-            if data.get("message_type") != "telemetry_aggregate":
+            # Acepta telemetría estándar, emergencias out_of_range y resúmenes half_hour_summary.
+            if data.get("message_type") not in ACCEPTED_MESSAGE_TYPES:
                 logger.debug(f"⏭️  Ignorando mensaje de tipo: {data.get('message_type')}")
                 return
 
@@ -92,8 +94,13 @@ class MQTTConsumerService:
                 logger.warning(f"⚠️  Error al convertir a DTO: {e}")
                 return
 
-            # Un nodo solo puede reportar sus propios bridges.
-            if not bridges_belong_to_node((b.node_code for b in telemetry.bridges), topic_node_code):
+            # Un nodo solo puede reportar sus propios bridges, salvo relay LoRa del mismo edificio.
+            own_bridges = bridges_belong_to_node((b.node_code for b in telemetry.bridges), topic_node_code)
+            same_building_relay = (
+                telemetry.transport == "lora_relay"
+                and telemetry.building_code == topic_building_code
+            )
+            if not own_bridges and not same_building_relay:
                 logger.warning(
                     f"⚠️  Payload con bridges ajenos al topic del nodo {topic_node_code}: {topic}"
                 )

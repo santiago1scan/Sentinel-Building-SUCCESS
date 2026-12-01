@@ -16,6 +16,22 @@ class RestClient:
     def configurado(self) -> bool:
         return bool(self.base_url)
 
+    def sondear(self) -> tuple[bool, str]:
+        """Comprueba si el backend responde en /health. Devuelve (alcanzable, detalle)."""
+        if not self.base_url:
+            return False, "Sin URL del backend"
+        request = urllib.request.Request(
+            self.base_url.rstrip("/") + "/health",
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 3.0)) as response:
+                if 200 <= response.status < 300:
+                    return True, f"HTTP {response.status}"
+                return False, f"HTTP {response.status}"
+        except (OSError, urllib.error.HTTPError, urllib.error.URLError) as exc:
+            return False, str(exc)
+
     def enviar(self, payload: dict[str, Any], token: str) -> tuple[bool, str]:
         """POST del agregado con el token del nodo. Devuelve (entregado, detalle)."""
         request = urllib.request.Request(

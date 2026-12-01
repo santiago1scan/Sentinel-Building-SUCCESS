@@ -301,7 +301,7 @@ class MallaVecinosBridgeTests(unittest.TestCase):
                 node1.network_up = False
                 node2.network_up = True
 
-                node1.ingest([_sample_event("NODE-FLOOR-1", anomaly=False)], 30.0)
+                node1.ingest([_sample_event("NODE-FLOOR-1", anomaly=True)], 0.0)
 
                 self.assertEqual(len(backend.received), 1)
                 self.assertEqual(len(node1.store.pending_summaries()), 1)
@@ -580,6 +580,43 @@ class MallaVecinosBridgeTests(unittest.TestCase):
         finally:
             mesh1.close()
             mesh2.close()
+
+    def test_scrum_58_normal_summary_stays_in_sqlite_while_out_of_range_relays(self) -> None:
+        """SCRUM-58: en caída de Wi-Fi, half_hour_summary queda en SQLite y solo out_of_range usa LoRa Mesh."""
+        backend = _MockBackend(accept=True)
+        tokens = {"NODE-FLOOR-1": "tok-1", "NODE-FLOOR-2": "tok-2"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            node2, _ = self._build_bridge(root, "NODE-FLOOR-2", backend.url, "tok-2", tokens)
+            node1, _ = self._build_bridge(
+                root,
+                "NODE-FLOOR-1",
+                backend.url,
+                "tok-1",
+                tokens,
+                mesh_peers=[("127.0.0.1", node2.mesh.listen_port)],  # type: ignore[union-attr]
+            )
+            try:
+                node1.network_up = False
+                node2.network_up = True
+
+                # Resumen normal (half_hour_summary): NO usa malla LoRa, queda pendiente en SQLite.
+                normal_agg = node1.ingest([_sample_event("NODE-FLOOR-1", anomaly=False)], 30.0)
+                self.assertEqual(normal_agg["message_type"], "half_hour_summary")
+                self.assertEqual(len(backend.received), 0)
+                self.assertEqual(len(node1.store.pending_summaries()), 1)
+                self.assertEqual(node1.last_sync, "pending")
+
+                # Emergencia (out_of_range): SÍ se reenvía por malla LoRa a través de NODE-FLOOR-2.
+                alert_agg = node1.ingest([_sample_event("NODE-FLOOR-1", anomaly=True)], 0.0)
+                self.assertEqual(alert_agg["message_type"], "out_of_range")
+                self.assertEqual(len(backend.received), 1)
+                self.assertEqual(backend.received[0]["message_uid"], alert_agg["message_uid"])
+                self.assertEqual(node1.last_sync, "lora_relay")
+            finally:
+                node1.close()
+                node2.close()
+                backend.close()
 
 
 if __name__ == "__main__":
