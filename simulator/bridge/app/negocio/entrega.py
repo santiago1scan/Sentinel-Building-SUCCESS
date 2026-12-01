@@ -139,6 +139,8 @@ class Entregador:
 
     def enviar_mqtt_pendientes(self) -> set[str]:
         """Publica pendientes por el canal de su nodo. Devuelve los uids entregados."""
+        if not self._rest.red_activa:
+            return set()
         entregados: set[str] = set()
         for uid, codificado, intentos in self._outbox.pending():
             payload = json.loads(codificado)
@@ -184,4 +186,6 @@ class Entregador:
         return sorted(self._tokens)
 
     def estado_mqtt(self) -> dict[str, bool]:
+        if not self._rest.red_activa:
+            return {nodo: False for nodo in list(self._enlaces)}
         return {nodo: enlace.conectado() for nodo, enlace in list(self._enlaces.items())}

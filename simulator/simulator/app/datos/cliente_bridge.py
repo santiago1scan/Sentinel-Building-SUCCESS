@@ -89,6 +89,21 @@ class ClienteBridge:
             return [self.base_url]
         return list(dict.fromkeys(self.urls_por_nodo.values()))
 
+    def cambiar_red(self, node_id: str, online: bool) -> bool:
+        """POST /api/red al bridge del nodo para simular pérdida o recuperación de Wi-Fi."""
+        url = self._url_para(node_id)
+        peticion = urllib.request.Request(
+            url + "/api/red",
+            data=json.dumps({"online": bool(online)}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                return 200 <= respuesta.status < 300
+        except (OSError, urllib.error.HTTPError, urllib.error.URLError):
+            return False
+
     def estado(self, timeout: float = 2.0) -> dict[str, Any] | None:
         """GET /health de todos los bridges configurados, sumando sus métricas."""
         storage = {"raw_readings": 0, "pending": 0, "sent": 0}

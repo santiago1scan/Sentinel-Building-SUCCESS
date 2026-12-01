@@ -11,6 +11,7 @@ class RestClient:
         self.base_url = base_url
         self.path = path
         self.timeout = timeout
+        self.red_activa = True
 
     @property
     def configurado(self) -> bool:
@@ -18,6 +19,8 @@ class RestClient:
 
     def sondear(self) -> tuple[bool, str]:
         """Comprueba si el backend responde en /health. Devuelve (alcanzable, detalle)."""
+        if not self.red_activa:
+            return False, "wifi_simulado_caido"
         if not self.base_url:
             return False, "Sin URL del backend"
         request = urllib.request.Request(
@@ -34,6 +37,8 @@ class RestClient:
 
     def enviar(self, payload: dict[str, Any], token: str) -> tuple[bool, str]:
         """POST del agregado con el token del nodo. Devuelve (entregado, detalle)."""
+        if not self.red_activa:
+            return False, "wifi_simulado_caido"
         request = urllib.request.Request(
             self.base_url.rstrip("/") + self.path,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),

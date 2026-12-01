@@ -78,6 +78,13 @@ class ServicioConectividad:
         self._candado = threading.Lock()
         self._ultimo: tuple[float, bool, str] | None = None
 
+    def establecer_red(self, online: bool) -> dict[str, Any]:
+        """Simula caída o recuperación de la red Wi-Fi (REST/MQTT) sin afectar LoRa."""
+        self._rest.red_activa = bool(online)
+        with self._candado:
+            self._ultimo = None  # invalida la caché del sondeo para reflejar el cambio al instante
+        return self.estado()
+
     def _backend(self) -> dict[str, Any]:
         if not self._rest.configurado:
             return {"configurado": False, "alcanzable": False, "detalle": "Sin URL del backend (SENTINEL_API_URL)"}

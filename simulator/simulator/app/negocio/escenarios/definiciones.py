@@ -15,6 +15,13 @@ ESCENARIOS: dict[str, dict[str, Any]] = {
               "todos_los_nodos": True},
     "faulty_sensor": {"label": "Faulty sensor", "sensors": ("bme688",), "mode": "faulty",
                       "todos_los_nodos": False},
+    # Escenarios offline (US10 / SCRUM-61 / SCRUM-63 / US12 / US14).
+    "total_blackout": {"label": "Total blackout", "sensors": ("ina219",), "mode": "fire",
+                       "todos_los_nodos": True},
+    "network_outage": {"label": "Network outage (Wi-Fi loss)", "sensors": (), "mode": "network_outage",
+                       "todos_los_nodos": True},
+    "intermittent_network": {"label": "Intermittent network", "sensors": (), "mode": "intermittent",
+                             "todos_los_nodos": True},
 }
 
 # Escenarios que se aplican a un único nodo.

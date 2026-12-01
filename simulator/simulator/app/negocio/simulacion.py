@@ -284,8 +284,10 @@ class ControladorSimulacion:
             raise ValueError("'scenario' must be a string.")
         nombre = nombre.strip().lower()
         if nombre not in ESCENARIOS:
-            raise ValueError("Unknown scenario. Use fire, earthquake, power_failure, candle, spray, or "
-                             "faulty_sensor.")
+            raise ValueError(
+                "Unknown scenario. Use fire, earthquake, power_failure, candle, spray, "
+                "faulty_sensor, total_blackout, network_outage, or intermittent_network."
+            )
 
         nodos = self.normalizar_nodos(cuerpo.get("nodes", []))
         if nombre in UN_SOLO_NODO:
@@ -329,13 +331,89 @@ class ControladorSimulacion:
                 f"duration={'manual' if duracion_s is None else str(duracion_s) + ' s'}")
 
         threading.Thread(
-            target=self._ejecutar_escenario, args=(nombre, pares, duracion_s, token, definicion["mode"]),
+            target=self._ejecutar_escenario,
+            args=(nombre, list(nodos), pares, duracion_s, token, definicion["mode"]),
             name=f"escenario-{nombre}", daemon=True).start()
         return {"ok": True, "message": "Scenario activated."}
 
-    def _ejecutar_escenario(self, nombre: str, pares: list[tuple[str, str]],
+    def _ejecutar_corte_red(self, nodos: list[str], duracion_s: int | None, token: int) -> None:
+        """Simula pérdida de Wi-Fi/red en los bridges seleccionados (mantiene sensores y LoRa activos)."""
+        for nodo in nodos:
+            self.cliente.cambiar_red(nodo, False)
+        self._evento("Scenario", f"Network outage active (Wi-Fi down): {', '.join(nodos)}")
+        self._despertar.set()
+        if duracion_s is None:
+            return
+        limite = time.monotonic() + duracion_s
+        while time.monotonic() < limite:
+            with self._candado:
+                if self._escenario is None or self._escenario.get("token") != token or not self._ejecutando:
+                    return
+            time.sleep(min(0.2, max(0.0, limite - time.monotonic())))
+        for nodo in nodos:
+            self.cliente.cambiar_red(nodo, True)
+        with self._candado:
+            activo = self._escenario
+            if activo is None or activo.get("token") != token:
+                return
+            self._escenario = None
+            self._token_escenario += 1
+            self._evento("Scenario", f"Duration complete; network restored on {', '.join(nodos)}.")
+            self._despertar.set()
+
+    def _ejecutar_intermitente(self, nodos: list[str], duracion_s: int | None,
+                               token: int, ciclo_s: float = 3.0) -> None:
+        """Alterna desconexión y reconexión real de red en ciclos cortos (SCRUM-63)."""
+        limite = (time.monotonic() + duracion_s) if duracion_s is not None else None
+        caido = False
+        try:
+            while True:
+                with self._candado:
+                    if (self._escenario is None or self._escenario.get("token") != token
+                            or not self._ejecutando):
+                        return
+                caido = not caido
+                for nodo in nodos:
+                    self.cliente.cambiar_red(nodo, not caido)
+                with self._candado:
+                    estado = "offline" if caido else "online"
+                    self._evento("Scenario", f"Intermittent network cycle: {', '.join(nodos)} -> {estado}")
+                    self._despertar.set()
+
+                espera = ciclo_s
+                if limite is not None:
+                    restante = limite - time.monotonic()
+                    if restante <= 0:
+                        break
+                    espera = min(espera, restante)
+                paso_fin = time.monotonic() + espera
+                while time.monotonic() < paso_fin:
+                    with self._candado:
+                        if (self._escenario is None or self._escenario.get("token") != token
+                                or not self._ejecutando):
+                            return
+                    time.sleep(min(0.1, max(0.0, paso_fin - time.monotonic())))
+        finally:
+            for nodo in nodos:
+                self.cliente.cambiar_red(nodo, True)
+            with self._candado:
+                activo = self._escenario
+                if activo is not None and activo.get("token") == token:
+                    self._escenario = None
+                    self._token_escenario += 1
+                    self._evento("Scenario", "Duration complete; cleared intermittent_network.")
+                self._despertar.set()
+
+    def _ejecutar_escenario(self, nombre: str, nodos: list[str], pares: list[tuple[str, str]],
                             duracion_s: int | None, token: int, modo: str = "fire") -> None:
         """Activa las anomalías una a una y administra la duración."""
+        if modo == "network_outage":
+            self._ejecutar_corte_red(nodos, duracion_s, token)
+            return
+        if modo == "intermittent":
+            self._ejecutar_intermitente(nodos, duracion_s, token)
+            return
+
         for indice, (nodo, sensor) in enumerate(pares):
             with self._candado:
                 if (self._escenario is None or self._escenario.get("token") != token
@@ -365,12 +443,15 @@ class ControladorSimulacion:
             self._evento("Scenario", f"Duration complete; cleared {nombre}.")
 
     def _detener_escenario_bloqueado(self) -> None:
-        """Detiene y limpia únicamente los sensores del escenario activo."""
+        """Detiene y limpia únicamente los sensores y cortes de red del escenario activo."""
         escenario = self._escenario
         self._token_escenario += 1
         self._escenario = None
         if escenario is None:
             return
+        if escenario.get("name") in {"network_outage", "intermittent_network"}:
+            for nodo in escenario.get("nodes", self.nodos):
+                self.cliente.cambiar_red(nodo, True)
         self._limpiar_pares_bloqueado(escenario.get("pairs", []))
         self._evento("Scenario", f"Stopped and cleared {escenario.get('name', 'active scenario')}.")
 

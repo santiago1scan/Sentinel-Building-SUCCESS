@@ -149,6 +149,97 @@
           <button class="activate" type="button" data-scenario="power_failure">Activate power failure</button>
         </article>
 
+        <!-- Escenarios offline (US10 / SCRUM-61 / SCRUM-63 / US12). -->
+        <article class="scenario-card power">
+          <div class="card-title-row">
+            <div class="scenario-icon" aria-hidden="true">⚡</div>
+            <h3>Total blackout</h3>
+          </div>
+          <p class="description">Simulates a building-wide power outage on all selected floors simultaneously.</p>
+          <p class="effect"><strong>Sensor:</strong> INA219 (battery low / power loss) on all selected nodes</p>
+          <div class="field">
+            <label for="blackoutNodes">Affected nodes</label>
+            <select id="blackoutNodes" multiple size="2">
+              <option value="NODE-FLOOR-1" selected>Floor 1</option>
+              <option value="NODE-FLOOR-2" selected>Floor 2</option>
+            </select>
+          </div>
+          <div class="duration-row">
+            <div class="field">
+              <label for="blackoutDurationMode">Duration</label>
+              <select id="blackoutDurationMode">
+                <option value="manual">Manual stop</option>
+                <option value="automatic">Automatic</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="blackoutDuration">Seconds</label>
+              <input id="blackoutDuration" type="number" min="1" step="1" value="60" disabled>
+            </div>
+          </div>
+          <button class="activate" type="button" data-scenario="total_blackout">Activate total blackout</button>
+        </article>
+
+        <article class="scenario-card power">
+          <div class="card-title-row">
+            <div class="scenario-icon" aria-hidden="true">📡</div>
+            <h3>Network outage (Wi-Fi loss)</h3>
+          </div>
+          <p class="description">Cuts Wi-Fi/REST/MQTT on selected bridge(s) while keeping sensors, LoRa Mesh, and LoRa Brigadist active.</p>
+          <p class="effect"><strong>Effect:</strong> 1 node → LoRa Mesh relay (NODE_RELAY_MODE) · Both → LoRa Brigadist</p>
+          <div class="field">
+            <label for="netoutNodes">Affected nodes</label>
+            <select id="netoutNodes" multiple size="2">
+              <option value="NODE-FLOOR-1" selected>Floor 1</option>
+              <option value="NODE-FLOOR-2">Floor 2</option>
+            </select>
+          </div>
+          <div class="duration-row">
+            <div class="field">
+              <label for="netoutDurationMode">Duration</label>
+              <select id="netoutDurationMode">
+                <option value="manual">Manual stop</option>
+                <option value="automatic">Automatic</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="netoutDuration">Seconds</label>
+              <input id="netoutDuration" type="number" min="1" step="1" value="60" disabled>
+            </div>
+          </div>
+          <button class="activate" type="button" data-scenario="network_outage">Activate network outage</button>
+        </article>
+
+        <article class="scenario-card earthquake">
+          <div class="card-title-row">
+            <div class="scenario-icon" aria-hidden="true">📶</div>
+            <h3>Intermittent network</h3>
+          </div>
+          <p class="description">Alternates short offline/online cycles on selected nodes to test intermittent link drops.</p>
+          <p class="effect"><strong>Effect:</strong> Repeating 3 s offline / online cycles (SCRUM-63)</p>
+          <div class="field">
+            <label for="intermittentNodes">Affected nodes</label>
+            <select id="intermittentNodes" multiple size="2">
+              <option value="NODE-FLOOR-1" selected>Floor 1</option>
+              <option value="NODE-FLOOR-2" selected>Floor 2</option>
+            </select>
+          </div>
+          <div class="duration-row">
+            <div class="field">
+              <label for="intermittentDurationMode">Duration</label>
+              <select id="intermittentDurationMode">
+                <option value="manual">Manual stop</option>
+                <option value="automatic">Automatic</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="intermittentDuration">Seconds</label>
+              <input id="intermittentDuration" type="number" min="1" step="1" value="30" disabled>
+            </div>
+          </div>
+          <button class="activate" type="button" data-scenario="intermittent_network">Activate intermittent network</button>
+        </article>
+
         <!-- Escenarios normales (24-nov-2026): el backend debe mostrarlos como «leve» o como aviso técnico. -->
         <article class="scenario-card candle">
           <div class="card-title-row">
@@ -365,6 +456,9 @@
     function nodeSelectionFor(scenario) {
       if (scenario === "power_failure") return [$("powerNode").value];
       if (scenario === "faulty_sensor") return [$("faultyNode").value];
+      if (scenario === "total_blackout") return selectedNodes($("blackoutNodes"));
+      if (scenario === "network_outage") return selectedNodes($("netoutNodes"));
+      if (scenario === "intermittent_network") return selectedNodes($("intermittentNodes"));
       if (scenario === "fire") return selectedNodes($("fireNodes"));
       if (scenario === "candle") return selectedNodes($("candleNodes"));
       if (scenario === "spray") return selectedNodes($("sprayNodes"));
@@ -374,6 +468,9 @@
     function durationPrefixFor(scenario) {
       if (scenario === "power_failure") return "power";
       if (scenario === "faulty_sensor") return "faulty";
+      if (scenario === "total_blackout") return "blackout";
+      if (scenario === "network_outage") return "netout";
+      if (scenario === "intermittent_network") return "intermittent";
       if (scenario === "fire" || scenario === "candle" || scenario === "spray") return scenario;
       return "earthquake";
     }
@@ -579,7 +676,7 @@
       button.addEventListener("click", () => activateScenario(button.dataset.scenario));
     });
 
-    ["fire", "earthquake", "power", "candle", "spray", "faulty"].forEach((prefix) => {
+    ["fire", "earthquake", "power", "blackout", "netout", "intermittent", "candle", "spray", "faulty"].forEach((prefix) => {
       $(`${prefix}DurationMode`).addEventListener("change", () => setDurationControl(prefix));
       setDurationControl(prefix);
     });
