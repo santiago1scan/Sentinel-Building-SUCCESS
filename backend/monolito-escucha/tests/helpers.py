@@ -8,15 +8,23 @@ from app.models.node import Node
 class FakeNodeRepository:
     """Stands in for NodeRepository: looks nodes up by the token hash they were stored with."""
 
-    def __init__(self, nodes_by_token: dict[str, Node] | None = None):
+    def __init__(
+        self,
+        nodes_by_token: dict[str, Node] | None = None,
+        buildings_by_code: dict[str, int] | None = None,
+    ):
         self._nodes_by_hash: dict[str, Node] = {}
         for token, node in (nodes_by_token or {}).items():
             self._nodes_by_hash[hash_token(token)] = node
+        self._buildings_by_code: dict[str, int] = dict(buildings_by_code or {})
         self.requested_hashes: list[str] = []
 
     async def get_by_token_hash(self, token_hash: str) -> Node | None:
         self.requested_hashes.append(token_hash)
         return self._nodes_by_hash.get(token_hash)
+
+    async def get_building_id(self, node_code: str) -> int | None:
+        return self._buildings_by_code.get(node_code)
 
 
 class FakeTelemetryService:

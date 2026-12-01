@@ -175,7 +175,10 @@ class MallaVecinosBridgeTests(unittest.TestCase):
                 self.assertEqual(radio2.sent, 0)
                 self.assertEqual(len(backend.received), 1)
                 self.assertEqual(backend.received[0]["message_uid"], aggregate["message_uid"])
-                self.assertEqual(backend.tokens[0], "tok-1")
+                self.assertEqual(backend.received[0]["transport"], "lora_relay")
+                self.assertEqual(backend.received[0]["delivery_status"], "relayed")
+                # NODE-FLOOR-2 se autentica con su propia credencial (US17), sin compartir tokens.
+                self.assertEqual(backend.tokens[0], "tok-2")
                 self.assertIn("NODE-FLOOR-2", node1.mesh.neighbors)  # type: ignore[union-attr]
                 self.assertTrue(node1.mesh.neighbors["NODE-FLOOR-2"].verified)  # type: ignore[union-attr]
 

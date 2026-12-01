@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.auth import require_user
-from app.api.deps import get_authenticated_node, get_telemetry_service
+from app.api.deps import get_authenticated_node, get_node_auth_service, get_telemetry_service
 from app.models.node import Node
 from app.services.node_auth_service import NodeAuthService
 from app.services.telemetry_service import TelemetryService
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/telemetry", tags=["telemetry"])
 async def process_telemetry_aggregate(
     telemetry_in: TelemetryAggregateDTO,
     node: Node = Depends(get_authenticated_node),
+    auth_service: NodeAuthService = Depends(get_node_auth_service),
     service: TelemetryService = Depends(get_telemetry_service),
 ):
     """
@@ -26,7 +27,11 @@ async def process_telemetry_aggregate(
     - **Request body**: TelemetryAggregateDTO with building, bridges, sensors, and data
     - **Returns**: Message UID, count of created readings, and any errors
     """
-    NodeAuthService.ensure_owns_bridges(node, (bridge.node_code for bridge in telemetry_in.bridges))
+    await auth_service.ensure_can_report_bridges(
+        node,
+        (bridge.node_code for bridge in telemetry_in.bridges),
+        transport=telemetry_in.transport,
+    )
     try:
         result = await service.process_telemetry(telemetry_in)
         return result

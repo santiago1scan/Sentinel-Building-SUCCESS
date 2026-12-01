@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from sqlalchemy import select
 
 from app.models.node import Node
+from app.models.zone import Zone
 from app.repositories.base import BaseRepository
 
 
@@ -13,6 +14,12 @@ class NodeRepository(BaseRepository[Node, Node, Node]):
     async def get_by_code(self, code: str) -> Node | None:
         """Get node by code."""
         stmt = select(Node).where(Node.code == code)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_building_id(self, node_code: str) -> int | None:
+        """Resolve the building_id of a node via its zone."""
+        stmt = select(Zone.building_id).join(Node, Node.zone_id == Zone.zone_id).where(Node.code == node_code)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 

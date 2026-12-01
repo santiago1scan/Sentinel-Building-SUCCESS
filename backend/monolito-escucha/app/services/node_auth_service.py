@@ -33,3 +33,26 @@ class NodeAuthService:
         """A node may only report telemetry for itself, never for another bridge."""
         if any(code != node.code for code in bridge_codes):
             raise ForbiddenError("Token does not allow reporting telemetry for this bridge")
+
+    async def ensure_can_report_bridges(
+        self, node: Node, bridge_codes: Iterable[str], *, transport: str | None = None
+    ) -> None:
+        """Allow self-reporting, or same-building neighbor relay when transport == 'lora_relay'."""
+        codes = list(bridge_codes)
+        foreign_codes = [code for code in codes if code != node.code]
+        if not foreign_codes:
+            return
+        if transport != "lora_relay":
+            raise ForbiddenError("Token does not allow reporting telemetry for this bridge")
+
+        relay_building_id = await self.node_repo.get_building_id(node.code)
+        if relay_building_id is None:
+            raise ForbiddenError("Relay node does not belong to an authorized building")
+
+        for target_code in set(foreign_codes):
+            target_building_id = await self.node_repo.get_building_id(target_code)
+            if target_building_id is None or target_building_id != relay_building_id:
+                logger.warning(
+                    f"Rechazo de relay de nodo {node.code} hacia {target_code}: distinto edificio o nodo desconocido"
+                )
+                raise ForbiddenError("Relay node cannot report telemetry for bridges outside its building")

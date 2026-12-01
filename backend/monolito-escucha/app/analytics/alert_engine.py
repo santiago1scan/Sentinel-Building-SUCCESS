@@ -24,6 +24,7 @@ SENSOR_STUCK = "SENSOR_STUCK"
 BATTERY_LOW = "BATTERY_LOW"
 ON_BATTERY_POWER = "ON_BATTERY_POWER"  # power_source = battery
 NODE_SILENT = "NODE_SILENT"
+NODE_RELAY_MODE = "NODE_RELAY_MODE"  # node lost direct Wi-Fi and is relaying via a neighbor over LoRa
 
 # Four flat summaries in a row = two hours with max == min.
 STUCK_SUMMARIES = 4
@@ -190,3 +191,12 @@ class AlertEngine:
 
     async def on_node_heard(self, node_id: int, at: datetime) -> None:
         await self._close_technical(NODE_SILENT, at, node_id=node_id)
+
+    async def on_relay_mode(self, node_id: int, is_relayed: bool, at: datetime) -> Alert | None:
+        """Open (or extend) NODE_RELAY_MODE while the node reports via a neighbor; close on direct traffic."""
+        if is_relayed:
+            return await self._open_or_extend(
+                alert_type=TECHNICAL, alert_code=NODE_RELAY_MODE, at=at, node_id=node_id, count=False
+            )
+        await self._close_technical(NODE_RELAY_MODE, at, node_id=node_id)
+        return None

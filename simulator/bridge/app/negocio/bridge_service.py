@@ -111,20 +111,24 @@ class BridgeService:
                 peers=list(mesh_peers or []),
                 shared_key=mesh_key or shared_key,
                 is_network_up=lambda: self.online and self.network_up,
-                forward_to_backend=self._send_rest,
+                forward_to_backend=lambda payload: self._send_rest(payload, relayed=True),
                 discovery_timeout_s=mesh_discovery_timeout_s,
                 relay_timeout_s=mesh_relay_timeout_s,
                 retry_interval_s=mesh_retry_interval_s,
                 loss_rate=loss_rate,
             )
 
-    def _send_rest(self, payload: dict[str, Any]) -> tuple[bool, str]:
+    def _send_rest(self, payload: dict[str, Any], *, relayed: bool = False) -> tuple[bool, str]:
         if not self.network_up or not self.backend_url:
             return False, "rest_unavailable"
-        origin_node = payload["bridges"][0]["node_code"]
-        token = self.peer_tokens.get(origin_node, self.node_token)
+        # En relay el vecino se autentica con su propio token (US17) y marca transport="lora_relay".
+        token = self.node_token
         outgoing = dict(payload)
-        outgoing.update(delivery_status="realtime", transport="rest", sent_at=utc_now())
+        outgoing.update(
+            delivery_status="relayed" if relayed else "realtime",
+            transport="lora_relay" if relayed else "rest",
+            sent_at=utc_now(),
+        )
         request = urllib.request.Request(
             telemetry_endpoint(self.backend_url),
             data=json.dumps(outgoing, ensure_ascii=False).encode("utf-8"),
