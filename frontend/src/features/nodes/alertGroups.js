@@ -38,6 +38,44 @@ const TECHNICAL = {
   NODE_SILENT: { label: "Sin enviar datos", fault: true },
 };
 
+const RELAY_PREFIX = "NODE_RELAY_MODE";
+
+/** Detecta NODE_RELAY_MODE o NODE_RELAY_MODE:<NODE_CODE> y devuelve el nodo vecino que reenvía. */
+export function parseRelayAlert(alertCode) {
+  if (!alertCode || typeof alertCode !== "string") return null;
+  if (alertCode === RELAY_PREFIX) return { relayNode: null };
+  if (alertCode.startsWith(`${RELAY_PREFIX}:`)) {
+    const relayNode = alertCode.slice(RELAY_PREFIX.length + 1).trim() || null;
+    return { relayNode };
+  }
+  return null;
+}
+
+/** Devuelve la etiqueta legible de un aviso técnico (incluyendo modo relay con nodo vecino). */
+export function formatTechnicalAlert(alertCode) {
+  const relay = parseRelayAlert(alertCode);
+  if (relay) {
+    return {
+      label: relay.relayNode
+        ? `Modo relay · Enviando información por ${relay.relayNode}`
+        : "Modo relay · Enviando información por nodo vecino",
+      fault: false,
+      relayNode: relay.relayNode,
+    };
+  }
+  return TECHNICAL[alertCode] ?? null;
+}
+
+/** Devuelve el estado de relay activo (alerta abierta) de una lista de alertas del nodo, o null. */
+export function findActiveRelay(alerts = []) {
+  for (const alert of alerts) {
+    if (alert.ended_at) continue;
+    const relay = parseRelayAlert(alert.alert_code);
+    if (relay) return { alert, relayNode: relay.relayNode };
+  }
+  return null;
+}
+
 const DIRECTION_LABEL = { above: "Por encima del rango normal", below: "Por debajo del rango normal" };
 
 const formatNumber = (value) => {
@@ -85,7 +123,7 @@ function sensorTags(sensorId, items) {
 
 /** Una línea del detalle: qué variable de qué sensor, y por qué está en la alerta. */
 function describe(alert, metric) {
-  const technical = TECHNICAL[alert.alert_code];
+  const technical = formatTechnicalAlert(alert.alert_code);
   let label;
   let tone;
   if (alert.alert_type === "out_of_range") {

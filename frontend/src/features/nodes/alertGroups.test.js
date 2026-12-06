@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalog, groupAlerts } from "./alertGroups";
+import { buildCatalog, findActiveRelay, formatTechnicalAlert, groupAlerts } from "./alertGroups";
 
 const sensors = [
   { sensor_id: 1, code: "ADXL355-N1", sensor_type_id: 10 },
@@ -100,6 +100,32 @@ describe("groupAlerts", () => {
     const [group] = groupAlerts([alert({ alert_type: "technical", alert_code: "NODE_SILENT", direction: null })], catalog);
     expect(group.category).toBe("node");
     expect(group.sensors[0].code).toBe("Nodo completo");
+  });
+
+  it("muestra explícitamente el estado relay y el nodo vecino por el cual se reenvía", () => {
+    const relayAlert = alert({
+      alert_type: "technical",
+      alert_code: "NODE_RELAY_MODE:NODE-FLOOR-2",
+      direction: null,
+    });
+    const [group] = groupAlerts([relayAlert], catalog);
+    expect(group.category).toBe("node");
+    expect(group.severity).toBe("warning");
+    expect(group.sensors[0].items[0]).toMatchObject({
+      tone: "notice",
+      label: "Modo relay · Enviando información por NODE-FLOOR-2",
+    });
+    expect(group.sensors[0].tags).toEqual([
+      { tone: "notice", text: "Modo relay · Enviando información por NODE-FLOOR-2" },
+    ]);
+    expect(findActiveRelay([relayAlert])).toEqual({
+      alert: relayAlert,
+      relayNode: "NODE-FLOOR-2",
+    });
+    expect(formatTechnicalAlert("NODE_RELAY_MODE")?.label).toBe(
+      "Modo relay · Enviando información por nodo vecino",
+    );
+    expect(findActiveRelay([{ ...relayAlert, ended_at: "2026-12-01T00:00:00Z" }])).toBeNull();
   });
 
   it("fuera de rango manda sobre el aviso técnico en la severidad", () => {

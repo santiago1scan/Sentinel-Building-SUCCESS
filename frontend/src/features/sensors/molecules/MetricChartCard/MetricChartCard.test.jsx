@@ -51,5 +51,18 @@ describe("MetricChartCard", () => {
     expect(screen.queryByText("Fuera de rango")).toBeNull();
     expect(container.querySelector("article").hasAttribute("data-alert")).toBe(false);
   });
+
+  it("dibuja una línea vertical destacada al inicio del incidente", () => {
+    const startMs = Date.UTC(2026, 10, 16, 10, 0);
+    render(
+      <MetricChartCard
+        group={group({ alert: { label: "Fuera de rango", tone: "range", live: true, startedAt: startMs } })}
+        xRange={{ min: startMs - 30 * 60_000, max: startMs + 30 * 60_000 }}
+      />,
+    );
+
+    expect(screen.getByTestId("incident-start-marker")).toBeTruthy();
+    expect(screen.getByText("Inicio incidente")).toBeTruthy();
+  });
 });
 

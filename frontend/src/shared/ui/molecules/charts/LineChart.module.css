@@ -75,6 +75,28 @@
   opacity: 0.1;
 }
 
+.incidentLine {
+  stroke: #f59e0b;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 3;
+}
+
+.incidentBadge {
+  fill: #f59e0b;
+}
+
+.incidentLabel {
+  fill: #1f1600;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.incidentSwatch {
+  stroke: #f59e0b;
+  stroke-width: 2.5;
+  stroke-dasharray: 4 2;
+}
+
 .cursor {
   stroke: var(--line-strong);
   stroke-width: 1;

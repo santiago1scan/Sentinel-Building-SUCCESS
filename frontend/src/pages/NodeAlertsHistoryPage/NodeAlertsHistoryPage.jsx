@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { alertsService } from "../../shared/services/alertsService";
 import { nodesService } from "../../shared/services/nodesService";
 import { sensorTypesService } from "../../shared/services/readingsService";
-import { buildCatalog } from "../../features/nodes/alertGroups";
+import { buildCatalog, formatTechnicalAlert } from "../../features/nodes/alertGroups";
 import TextInput from "../../shared/ui/atoms/inputs/TextInput";
 import SelectInput from "../../shared/ui/atoms/selects/SelectInput";
 import styles from "./NodeAlertsHistoryPage.module.css";
@@ -83,7 +83,8 @@ function NodeAlertsHistoryPage() {
         const sensor = catalog.sensorById.get(alert.sensor_id);
         const metric = catalog.metricById.get(alert.metric_id);
         const sensorLabel = sensor?.code ?? (alert.sensor_id != null ? `Sensor #${alert.sensor_id}` : "Nodo completo");
-        const metricLabel = metric?.name ?? metric?.metric_code ?? alert.alert_code;
+        const metricLabel =
+          metric?.name ?? metric?.metric_code ?? formatTechnicalAlert(alert.alert_code)?.label ?? alert.alert_code;
         const unit = metric?.unit ?? "";
         const sevKey =
           alert.severity === "emergencia"

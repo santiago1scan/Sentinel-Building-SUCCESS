@@ -92,6 +92,7 @@ class Entregador:
             **agregado,
             "delivery_status": "relayed",
             "transport": "lora_relay",
+            "relayed_by": self._nodo_propio,
             "sent_at": now_utc(),
         }
         ok, detalle = self._rest.enviar(saliente, token)
@@ -110,6 +111,7 @@ class Entregador:
                     **agregado,
                     "delivery_status": "relayed",
                     "transport": "lora_relay",
+                    "relayed_by": self._nodo_propio,
                     "sent_at": now_utc(),
                 }
                 rc = enlace.publicar(saliente)

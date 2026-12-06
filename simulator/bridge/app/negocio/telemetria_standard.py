@@ -76,6 +76,113 @@ def _sensor_data(sensor_type: str, events: list[dict[str, Any]]) -> dict[str, An
     raise ValueError(f"sensor_type no soportado: {sensor_type}")
 
 
+def _raw_sensor_data(sensor_type: str, event: dict[str, Any]) -> dict[str, Any]:
+    """Claves crudas exactas del catálogo de monolito-escucha para incidentes out_of_range."""
+    p = event["payload"]
+    if sensor_type == "accelerometer":
+        return {
+            "x_g": float(p["x_g"]),
+            "y_g": float(p["y_g"]),
+            "z_g": float(p["z_g"]),
+            "rms_g": float(p["rms_g"]),
+            "frequency_hz": float(p["frequency_hz"]),
+        }
+    if sensor_type == "thermal_array":
+        return {
+            "maximum_c": float(p["maximum_c"]),
+            "average_c": float(p["average_c"]),
+            "hot_pixels": int(p["hot_pixels"]),
+        }
+    if sensor_type == "gas_environmental":
+        return {
+            "temperature_c": float(p["temperature_c"]),
+            "humidity_percent": float(p["humidity_percent"]),
+            "pressure_hpa": float(p["pressure_hpa"]),
+            "iaq_index": float(p["iaq_index"]),
+            "tvoc_ppb": float(p["tvoc_ppb"]),
+        }
+    if sensor_type == "power_monitor":
+        data: dict[str, Any] = {
+            "bus_voltage_v": float(p["bus_voltage_v"]),
+            "current_ma": float(p["current_ma"]),
+            "power_mw": float(p["power_mw"]),
+            "battery_low": bool(p["battery_low"]),
+        }
+        if "power_source" in p:
+            data["power_source"] = p["power_source"]
+        return data
+    raise ValueError(f"sensor_type no soportado: {sensor_type}")
+
+
+def build_out_of_range_message(
+    readings: list[dict[str, Any]],
+    building_id: str,
+    interval_s: float,
+    sequence: int,
+    node_catalog: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Construye un mensaje `out_of_range` con las lecturas crudas más recientes de sensores en anomalía."""
+    anomalous = [r for r in readings if r.get("priority") in {"high", "critical"}]
+    if not anomalous:
+        return None
+
+    latest_by_sensor: dict[tuple[str, str], dict[str, Any]] = {}
+    for event in anomalous:
+        key = (event["node_id"], event["sensor_type"])
+        prev = latest_by_sensor.get(key)
+        if prev is None or event["generated_at"] >= prev["generated_at"]:
+            latest_by_sensor[key] = event
+
+    bridges: dict[str, dict[str, Any]] = {}
+    timestamps = [event["generated_at"] for event in anomalous]
+    for (node_id, sensor_type), event in latest_by_sensor.items():
+        node = node_catalog[node_id]
+        bridge = bridges.setdefault(node_id, {
+            "node_uid": stable_uid("bridge", f"{building_id}:{node_id}"),
+            "node_code": node_id,
+            "node_name": node["bridge_name"],
+            "floor": node["floor"],
+            "zone_uid": stable_uid("zone", f"{building_id}:{node['zone_id']}"),
+            "zone_code": node["zone_id"],
+            "sensors": [],
+        })
+        bridge["sensors"].append({
+            "sensor_uid": stable_uid("sensor", event["sensor_id"]),
+            "sensor_code": event["sensor_id"],
+            "sensor_model": event["sensor_model"],
+            "measurement_type": MEASUREMENT_TYPES[sensor_type],
+            "source_sensor_type": sensor_type,
+            "sample_count": 1,
+            "data": _raw_sensor_data(sensor_type, event),
+        })
+
+    priorities = {event["priority"] for event in anomalous}
+    priority = "critical" if "critical" in priorities else "high"
+    exact_at = max(timestamps) if timestamps else now_utc()
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "message_uid": str(uuid.uuid4()),
+        "message_type": "out_of_range",
+        "building_uid": stable_uid("building", building_id),
+        "building_code": building_id,
+        "generated_at": exact_at,
+        "sequence_number": sequence,
+        "priority": priority,
+        "quality": "anomaly",
+        "delivery_policy": "immediate",
+        "delivery_status": "pending",
+        "transport": "pending",
+        "sent_at": None,
+        "window": {
+            "start": min(timestamps) if timestamps else exact_at,
+            "end": exact_at,
+            "duration_seconds": interval_s,
+            "sample_count": len(anomalous),
+        },
+        "bridges": list(bridges.values()),
+    }
+
+
 def aggregate_readings(readings: list[dict[str, Any]], building_id: str,
                        interval_s: float, sequence: int,
                        node_catalog: dict[str, dict[str, Any]]) -> dict[str, Any]:

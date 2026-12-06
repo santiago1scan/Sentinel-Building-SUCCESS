@@ -9,7 +9,7 @@ import styles from "./NodeSummary.module.css";
  * Encabezado del nodo y sus datos resumidos: si el piso de su zona tiene plano cargado,
  * lo muestra a la izquierda (30%) con la zona marcada y toda la información del nodo a la derecha (70%).
  */
-function NodeSummary({ node, sensorCount, readingCount, connectivity, alertStatus = null }) {
+function NodeSummary({ node, sensorCount, readingCount, connectivity, relay = null, alertStatus = null }) {
   const { zone, floor } = useNodeZoneMap(node.zone_id);
   const floorplanSrc = useAuthImage(floor?.floorplan_url ?? null);
   const hasMap = Boolean(floorplanSrc && floor);
@@ -54,11 +54,15 @@ function NodeSummary({ node, sensorCount, readingCount, connectivity, alertStatu
         <dl className={styles.stats}>
           <StatTile
             label="Conexión"
-            value={connectivity.connected ? "Conectado" : "Desconectado"}
+            value={relay ? "Modo relay" : connectivity.connected ? "Conectado" : "Desconectado"}
             hint={
-              connectivity.connected
-                ? `Desde ${new Date(connectivity.connectedSince).toLocaleString("es")}`
-                : "Sin sesión abierta"
+              relay
+                ? relay.relayNode
+                  ? `Sin Wi-Fi · Enviando información por ${relay.relayNode}`
+                  : "Sin Wi-Fi · Enviando información por nodo vecino"
+                : connectivity.connected
+                  ? `Desde ${new Date(connectivity.connectedSince).toLocaleString("es")}`
+                  : "Sin sesión abierta"
             }
           />
           <StatTile

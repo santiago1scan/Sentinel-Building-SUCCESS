@@ -115,6 +115,7 @@ class TelemetryAggregateDTO(BaseModel):
 
     delivery_status: str
     transport: str
+    relayed_by: Optional[str] = None
 
     window: WindowDTO
     bridges: List[BridgeDTO] = Field(default_factory=list)

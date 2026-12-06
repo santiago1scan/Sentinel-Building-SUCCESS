@@ -2,11 +2,13 @@
 from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 
-from app.api.auth import require_user
+from app.api.auth import require_user, require_user_or_query_token
 from app.api.deps import get_authenticated_node, get_node_auth_service, get_telemetry_service
 from app.models.node import Node
 from app.services.node_auth_service import NodeAuthService
+from app.services.reading_stream import reading_broadcaster, reading_event_stream
 from app.services.telemetry_service import TelemetryService
 from app.services.DTOS.telemetry_dto import TelemetryAggregateDTO
 
@@ -32,6 +34,8 @@ async def process_telemetry_aggregate(
         (bridge.node_code for bridge in telemetry_in.bridges),
         transport=telemetry_in.transport,
     )
+    if telemetry_in.transport == "lora_relay" and not telemetry_in.relayed_by:
+        telemetry_in = telemetry_in.model_copy(update={"relayed_by": node.code})
     try:
         result = await service.process_telemetry(telemetry_in)
         return result
@@ -68,3 +72,17 @@ async def get_telemetry_by_node(
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get(
+    "/node/{node_id}/stream",
+    response_class=StreamingResponse,
+    dependencies=[Depends(require_user_or_query_token)],
+)
+async def stream_node_readings(node_id: int):
+    """Server-Sent Events con lecturas en vivo (crudas y resúmenes) confirmadas para un nodo."""
+    return StreamingResponse(
+        reading_event_stream(reading_broadcaster, node_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

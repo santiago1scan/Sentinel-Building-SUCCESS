@@ -27,6 +27,9 @@ function MetricChartCard({ group, xRange = null }) {
       ? { min: Number(range.normal_minimum), max: Number(range.normal_maximum) }
       : null;
 
+  const rawSeries = group.series.find((s) => s.id === "raw");
+  const incidentStart = group.alert?.startedAt ?? (rawSeries?.points?.[0]?.x ?? null);
+
   const rows = group.series
     .flatMap((s) => s.points.map((p) => ({ ...p, label: s.label })))
     .sort((a, b) => b.x - a.x)
@@ -54,7 +57,14 @@ function MetricChartCard({ group, xRange = null }) {
         )}
       </header>
 
-      <LineChart series={group.series} unit={unit} band={band} xRange={xRange} title={`Lecturas de ${title}`} />
+      <LineChart
+        series={group.series}
+        unit={unit}
+        band={band}
+        xRange={xRange}
+        incidentStart={incidentStart}
+        title={`Lecturas de ${title}`}
+      />
 
       <details className={styles.table}>
         <summary>Ver datos</summary>

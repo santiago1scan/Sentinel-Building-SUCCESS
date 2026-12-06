@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 import { useNodeDetail } from "../../features/nodes/hooks/useNodeDetail";
 import { useNodeAlerts } from "../../features/nodes/hooks/useNodeAlerts";
-import { buildCatalog, groupAlerts } from "../../features/nodes/alertGroups";
+import { buildCatalog, findActiveRelay, groupAlerts } from "../../features/nodes/alertGroups";
 import NodeSummary from "../../features/nodes/organisms/NodeSummary/NodeSummary";
 import ConnectivityHistory from "../../features/nodes/organisms/ConnectivityHistory/ConnectivityHistory";
 import SensorMetrics from "../../features/sensors/organisms/SensorMetrics/SensorMetrics";
@@ -28,6 +28,7 @@ function NodeDetailPage() {
 
   // Solo lo pendiente pinta rojo: una alerta atendida sigue listada, pero neutra.
   const pending = useMemo(() => alerts.filter((alert) => !alert.handled_by_user_id), [alerts]);
+  const activeRelay = useMemo(() => findActiveRelay(alerts), [alerts]);
 
   if (detail.status === "loading") return <p role="status">Cargando nodo…</p>;
   if (detail.status === "notfound") return <p role="alert" className={styles.error}>No encontramos este nodo.</p>;
@@ -51,6 +52,7 @@ function NodeDetailPage() {
         sensorCount={detail.sensors.length}
         readingCount={detail.readings.length}
         connectivity={detail.connectivity}
+        relay={activeRelay}
         alertStatus={pendingGroups.length > 0 ? severity : null}
       />
 

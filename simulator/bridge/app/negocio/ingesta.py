@@ -10,7 +10,7 @@ from typing import Any
 from app.datos.repositorios.bitacora_repo import BitacoraRepo
 from app.datos.repositorios.lecturas_repo import LecturasRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
-from app.negocio.agregacion import construir_agregados
+from app.negocio.agregacion import construir_agregados, construir_incidentes_crudos
 from app.negocio.entrega import Entregador
 
 
@@ -46,9 +46,12 @@ class ServicioIngesta:
             self._secuencia += 1
             agregados = construir_agregados(
                 lecturas, self._codigo, self._intervalo, self._secuencia, self._catalogo)
+            incidentes = construir_incidentes_crudos(
+                lecturas, self._codigo, self._intervalo, self._secuencia, self._catalogo)
+            salientes = [*incidentes, *agregados]
 
             en_tiempo_real: set[str] = set()
-            for agregado in agregados:
+            for agregado in salientes:
                 self._outbox.save_aggregate(agregado)
                 if self._entregador.enviar_rest(agregado["message_uid"], agregado):
                     en_tiempo_real.add(agregado["message_uid"])
@@ -57,14 +60,14 @@ class ServicioIngesta:
             entregados = en_tiempo_real | por_mqtt
 
             por_malla: set[str] = set()
-            for agregado in agregados:
+            for agregado in salientes:
                 uid = agregado["message_uid"]
                 if uid not in entregados and self._entregador.enviar_malla(uid, agregado):
                     por_malla.add(uid)
             entregados |= por_malla
 
             lora_enviados = 0
-            for agregado in agregados:
+            for agregado in salientes:
                 if agregado["message_uid"] not in entregados and \
                         self._entregador.enviar_lora(agregado):
                     lora_enviados += 1
@@ -73,6 +76,7 @@ class ServicioIngesta:
                 "accepted": True,
                 "raw_inserted": insertadas,
                 "nodes": len(agregados),
+                "raw_incidents": len(incidentes),
                 "rest_realtime": len(en_tiempo_real),
                 "mqtt_catch_up": len(por_mqtt),
                 "lora_mesh_relay": len(por_malla),

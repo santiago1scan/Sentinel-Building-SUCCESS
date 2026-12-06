@@ -10,7 +10,7 @@ const SERIES_STYLE = {
   avg: { cls: "s1", dash: "" },
   max: { cls: "s2", dash: "6 4" },
   min: { cls: "s3", dash: "2 4" },
-  raw: { cls: "s4", dash: "", markersOnly: true },
+  raw: { cls: "s4", dash: "", emphasizePoints: true },
 };
 
 const formatTime = (ms) =>
@@ -24,7 +24,7 @@ const formatNumber = (value) => (Number.isInteger(value) ? String(value) : value
  * `band` ({ min, max }) sombrea el rango normal. `xRange` ({ min, max }) fija la ventana del eje X.
  * Al pasar el cursor muestra el punto más cercano. Con más de una serie muestra leyenda.
  */
-function LineChart({ series, unit = "", band = null, xRange = null, title }) {
+function LineChart({ series, unit = "", band = null, xRange = null, incidentStart = null, title }) {
   const titleId = useId();
   const [hover, setHover] = useState(null);
 
@@ -55,6 +55,11 @@ function LineChart({ series, unit = "", band = null, xRange = null, title }) {
 
   const yTicks = Array.from({ length: 5 }, (_, i) => yMin + ((yMax - yMin) * i) / 4);
   const xTicks = Array.from({ length: 4 }, (_, i) => xMin + ((xMax - xMin) * i) / 3);
+  const showIncidentMarker =
+    incidentStart != null && Number.isFinite(incidentStart) && incidentStart >= xMin && incidentStart <= xMax;
+  const incidentX = showIncidentMarker ? px(incidentStart) : null;
+  const badgeW = 98;
+  const badgeX = incidentX != null ? Math.min(Math.max(incidentX - badgeW / 2, M.left + 2), W - M.right - badgeW - 2) : 0;
 
   const handleMove = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -109,13 +114,48 @@ function LineChart({ series, unit = "", band = null, xRange = null, title }) {
                   points={s.points.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
                 />
               )}
-              {(style.markersOnly || s.points.length === 1 || s.points.length <= 24) &&
-                s.points.map((p) => (
-                  <circle key={p.x} className={styles.dot} cx={px(p.x)} cy={py(p.y)} r={style.markersOnly ? 4 : 3} />
+              {(style.markersOnly || style.emphasizePoints || s.points.length === 1 || s.points.length <= 24) &&
+                s.points.map((p, idx) => (
+                  <circle
+                    key={`${p.x}-${idx}`}
+                    className={styles.dot}
+                    cx={px(p.x)}
+                    cy={py(p.y)}
+                    r={style.markersOnly || style.emphasizePoints ? 4 : 3}
+                  />
                 ))}
             </g>
           );
         })}
+
+        {showIncidentMarker && (
+          <g className={styles.incidentMarker} data-testid="incident-start-marker">
+            <line
+              className={styles.incidentLine}
+              x1={incidentX}
+              x2={incidentX}
+              y1={M.top}
+              y2={H - M.bottom}
+            />
+            <rect
+              className={styles.incidentBadge}
+              x={badgeX}
+              y={M.top + 2}
+              width={badgeW}
+              height={18}
+              rx={4}
+            />
+            <text
+              className={styles.incidentLabel}
+              x={badgeX + badgeW / 2}
+              y={M.top + 11}
+              textAnchor="middle"
+              dominantBaseline="middle"
+            >
+              Inicio incidente
+            </text>
+          </g>
+        )}
 
         {hover && (
           <g pointerEvents="none">
@@ -153,7 +193,7 @@ function LineChart({ series, unit = "", band = null, xRange = null, title }) {
         </div>
       )}
 
-      {series.length > 1 && (
+      {(series.length > 1 || showIncidentMarker) && (
         <figcaption className={styles.legend}>
           {series.map((s) => {
             const style = SERIES_STYLE[s.id] ?? SERIES_STYLE.avg;
@@ -163,13 +203,24 @@ function LineChart({ series, unit = "", band = null, xRange = null, title }) {
                   {style.markersOnly ? (
                     <circle cx="11" cy="5" r="4" className={styles.swatchFill} />
                   ) : (
-                    <line x1="0" x2="22" y1="5" y2="5" className={styles.swatchLine} strokeDasharray={style.dash} />
+                    <>
+                      <line x1="0" x2="22" y1="5" y2="5" className={styles.swatchLine} strokeDasharray={style.dash} />
+                      {style.emphasizePoints && <circle cx="11" cy="5" r="3" className={styles.swatchFill} />}
+                    </>
                   )}
                 </svg>
                 {s.label}
               </span>
             );
           })}
+          {showIncidentMarker && (
+            <span className={styles.legendItem}>
+              <svg width="14" height="12" aria-hidden="true">
+                <line x1="7" x2="7" y1="0" y2="12" className={styles.incidentSwatch} />
+              </svg>
+              Inicio incidente ({formatHour(incidentStart)})
+            </span>
+          )}
         </figcaption>
       )}
     </figure>

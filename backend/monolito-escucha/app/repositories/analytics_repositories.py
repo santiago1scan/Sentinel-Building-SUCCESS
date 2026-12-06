@@ -1,7 +1,7 @@
 """Repositories for the analytics tables: ingest_message, sensor_metric and alert (the AlertStore of the engine)."""
 from decimal import Decimal
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -72,6 +72,19 @@ class AlertRepository:
             Alert.ended_at.is_(None), Alert.alert_type == alert_type, Alert.alert_code == alert_code,
             eq(Alert.sensor_id, sensor_id), eq(Alert.metric_id, metric_id), eq(Alert.node_id, node_id),
             eq(Alert.direction, direction),
+        ).order_by(Alert.started_at.desc()).limit(1)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def find_open_by_prefix(self, *, alert_type: str, alert_code_prefix: str,
+                                  node_id: int | None = None) -> Alert | None:
+        node_cond = Alert.node_id.is_(None) if node_id is None else Alert.node_id == node_id
+        stmt = select(Alert).where(
+            Alert.ended_at.is_(None),
+            Alert.alert_type == alert_type,
+            or_(Alert.alert_code == alert_code_prefix, Alert.alert_code.like(f"{alert_code_prefix}:%")),
+            Alert.sensor_id.is_(None),
+            Alert.metric_id.is_(None),
+            node_cond,
         ).order_by(Alert.started_at.desc()).limit(1)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 

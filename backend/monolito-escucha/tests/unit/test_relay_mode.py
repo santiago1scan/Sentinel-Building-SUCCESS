@@ -37,6 +37,28 @@ class _FakeAlertStore:
                 return alert
         return None
 
+    async def find_open_by_prefix(
+        self,
+        *,
+        alert_type: str,
+        alert_code_prefix: str,
+        node_id: int | None = None,
+    ) -> Alert | None:
+        for alert in self.alerts:
+            if (
+                alert.ended_at is None
+                and alert.alert_type == alert_type
+                and (
+                    alert.alert_code == alert_code_prefix
+                    or alert.alert_code.startswith(f"{alert_code_prefix}:")
+                )
+                and alert.node_id == node_id
+                and alert.sensor_id is None
+                and alert.metric_id is None
+            ):
+                return alert
+        return None
+
     async def add(self, alert: Alert) -> Alert:
         self.alerts.append(alert)
         return alert
@@ -133,4 +155,29 @@ async def test_alert_engine_opens_and_closes_node_relay_mode():
     # Direct message (Wi-Fi recovered) automatically closes NODE_RELAY_MODE.
     closed = await engine.on_relay_mode(node_id=1, is_relayed=False, at=t2)
     assert closed is None
+    assert opened.ended_at == t2
+
+
+@pytest.mark.asyncio
+async def test_alert_engine_tracks_relayed_by_neighbor_and_updates_without_duplicates():
+    store = _FakeAlertStore()
+    engine = AlertEngine(store)
+    t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    t1 = t0 + timedelta(seconds=30)
+    t2 = t0 + timedelta(seconds=60)
+
+    opened = await engine.on_relay_mode(node_id=1, is_relayed=True, at=t0, relayed_by="NODE-FLOOR-2")
+    assert opened is not None
+    assert opened.alert_code == "NODE_RELAY_MODE:NODE-FLOOR-2"
+    assert len(store.alerts) == 1
+
+    # Neighbor changes -> updates existing alert_code without creating a duplicate.
+    switched = await engine.on_relay_mode(node_id=1, is_relayed=True, at=t1, relayed_by="NODE-FLOOR-3")
+    assert switched is opened
+    assert switched.alert_code == "NODE_RELAY_MODE:NODE-FLOOR-3"
+    assert switched.last_seen_at == t1
+    assert len(store.alerts) == 1
+
+    # Direct traffic closes the prefixed relay alert.
+    await engine.on_relay_mode(node_id=1, is_relayed=False, at=t2)
     assert opened.ended_at == t2

@@ -192,11 +192,26 @@ class AlertEngine:
     async def on_node_heard(self, node_id: int, at: datetime) -> None:
         await self._close_technical(NODE_SILENT, at, node_id=node_id)
 
-    async def on_relay_mode(self, node_id: int, is_relayed: bool, at: datetime) -> Alert | None:
-        """Open (or extend) NODE_RELAY_MODE while the node reports via a neighbor; close on direct traffic."""
+    async def _find_open_relay(self, node_id: int) -> Alert | None:
+        finder = getattr(self.store, "find_open_by_prefix", None)
+        if finder is not None:
+            return await finder(alert_type=TECHNICAL, alert_code_prefix=NODE_RELAY_MODE, node_id=node_id)
+        return await self.store.find_open(alert_type=TECHNICAL, alert_code=NODE_RELAY_MODE, node_id=node_id)
+
+    async def on_relay_mode(
+        self, node_id: int, is_relayed: bool, at: datetime, relayed_by: str | None = None
+    ) -> Alert | None:
+        """Open (or extend) NODE_RELAY_MODE[:<relayed_by>] while reporting via a neighbor; close on direct traffic."""
+        existing = await self._find_open_relay(node_id)
         if is_relayed:
+            relay_code = f"{NODE_RELAY_MODE}:{relayed_by}"[:100] if relayed_by else NODE_RELAY_MODE
+            if existing is not None:
+                existing.last_seen_at = max(existing.last_seen_at, at)
+                if relayed_by:
+                    existing.alert_code = relay_code
+                return existing
             return await self._open_or_extend(
-                alert_type=TECHNICAL, alert_code=NODE_RELAY_MODE, at=at, node_id=node_id, count=False
+                alert_type=TECHNICAL, alert_code=relay_code, at=at, node_id=node_id, count=False
             )
-        await self._close_technical(NODE_RELAY_MODE, at, node_id=node_id)
+        await self._close(existing, at)
         return None

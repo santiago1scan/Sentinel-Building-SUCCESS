@@ -93,8 +93,20 @@ export function markAffected(groups, alerts = []) {
     const fault = matches.some((alert) => FAULT_CODES.has(alert.alert_code));
     const tone = outOfRange ? "range" : fault ? "fault" : "notice";
     const label = { range: "Fuera de rango", fault: "Fallando", notice: "Con aviso" }[tone];
+    const startCandidates = (outOfRange ? matches.filter((a) => a.alert_type === "out_of_range") : matches)
+      .map((a) => Date.parse(a.started_at ?? ""))
+      .filter(Number.isFinite);
+    const startedAt = startCandidates.length > 0 ? Math.min(...startCandidates) : null;
     return {
-      group: { ...group, alert: { label, tone, live: matches.some((alert) => !alert.ended_at) } },
+      group: {
+        ...group,
+        alert: {
+          label,
+          tone,
+          live: matches.some((alert) => !alert.ended_at),
+          ...(startedAt != null ? { startedAt } : {}),
+        },
+      },
       index,
       rank: rank[tone],
     };

@@ -8,6 +8,7 @@ import {
   MdVibration,
 } from "react-icons/md";
 import { nodesService } from "../../../../shared/services/nodesService";
+import { ESCUCHA_URL, subscribeToStream } from "../../../../shared/services/eventStream";
 import MetricChartCard from "../../molecules/MetricChartCard/MetricChartCard";
 import { groupReadings, markAffected } from "../../sensorMetrics";
 import styles from "./SensorMetrics.module.css";
@@ -53,6 +54,27 @@ const METRIC_GROUP = {
   battery_low: "energy",
 };
 
+const MAX_LIVE_READINGS = 600;
+
+function readingKey(reading) {
+  if (reading.reading_id != null) return `id:${reading.reading_id}`;
+  return `${reading.sensor_id}:${reading.metric_id ?? "none"}:${reading.aggregation ?? "raw"}:${reading.measured_at}`;
+}
+
+function mergeReadings(baseList, liveList) {
+  if (!liveList || liveList.length === 0) return baseList;
+  const seen = new Set(baseList.map(readingKey));
+  const merged = [...baseList];
+  for (const r of liveList) {
+    const key = readingKey(r);
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(r);
+    }
+  }
+  return merged;
+}
+
 function sensorGroupKey(sensor, typeById) {
   const type = typeById.get(sensor.sensor_type_id);
   if (type?.name && MODEL_GROUP[type.name]) return MODEL_GROUP[type.name];
@@ -74,12 +96,17 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
   const range = RANGES.find((r) => r.key === rangeKey) ?? RANGES[1];
 
   const [fallbackNow] = useState(() => Date.now());
-  const refNow = now ?? fallbackNow;
+  const [liveReadings, setLiveReadings] = useState([]);
+  const [latestLiveMs, setLatestLiveMs] = useState(0);
+
+  const refNow = Math.max(now ?? fallbackNow, latestLiveMs);
   const xRange = useMemo(
     () => ({ min: refNow - range.ms, max: refNow }),
     [refNow, range.ms],
   );
-  const sinceIso = useMemo(() => new Date(xRange.min).toISOString(), [xRange.min]);
+  // sinceIso usa la hora inicial para no re-disparar consultas REST en cada punto SSE en vivo.
+  const initialNow = now ?? fallbackNow;
+  const sinceIso = useMemo(() => new Date(initialNow - range.ms).toISOString(), [initialNow, range.ms]);
 
   const lazyMode = Boolean(nodeId) && readings.length === 0 && sensors.length > 0;
 
@@ -125,6 +152,30 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
       active = false;
     };
   }, [lazyMode, nodeId, alertSensorKey, sinceIso, alertSensorIds]);
+
+  // Stream SSE en vivo mientras haya alertas activas en este nodo (mantiene la fecha/hora exacta).
+  useEffect(() => {
+    if (!lazyMode || !nodeId || alertSensorIds.length === 0) return undefined;
+    const unsubscribe = subscribeToStream(`/telemetry/node/${nodeId}/stream`, {
+      baseUrl: ESCUCHA_URL,
+      onEvent(eventName, data) {
+        if (eventName !== "reading" || !data) return;
+        const ts = Date.parse(data.measured_at ?? "");
+        if (Number.isFinite(ts)) {
+          setLatestLiveMs((prev) => (ts > prev ? ts : prev));
+        }
+        setLiveReadings((prev) => {
+          const key = readingKey(data);
+          if (prev.some((item) => readingKey(item) === key)) return prev;
+          const next = [...prev, data];
+          return next.length > MAX_LIVE_READINGS ? next.slice(next.length - MAX_LIVE_READINGS) : next;
+        });
+      },
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [lazyMode, nodeId, alertSensorKey, alertSensorIds.length]);
 
   // Agrupación de sensores por categoría para los desplegables
   const categorizedGroups = useMemo(() => {
@@ -221,12 +272,15 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
   // Gráficas de alertas en modo perezoso (solo métricas realmente afectadas por alerta)
   const alertedCharts = useMemo(() => {
     if (!lazyMode || alertSensorIds.length === 0) return [];
-    const filtered = alertReadings.filter((r) => {
+    const alertSensorSet = new Set(alertSensorIds);
+    const liveForAlert = liveReadings.filter((r) => alertSensorSet.has(r.sensor_id));
+    const combined = mergeReadings(alertReadings, liveForAlert);
+    const filtered = combined.filter((r) => {
       const ts = Date.parse(r.measured_at ?? r.received_at ?? "");
       return Number.isFinite(ts) && ts >= xRange.min;
     });
     return markAffected(groupReadings(filtered, sensors, sensorTypes), alerts).filter((g) => g.alert);
-  }, [lazyMode, alertSensorIds.length, alertReadings, xRange.min, sensors, sensorTypes, alerts]);
+  }, [lazyMode, alertSensorIds, alertReadings, liveReadings, xRange.min, sensors, sensorTypes, alerts]);
 
   return (
     <section className={styles.section} aria-labelledby="metrics-title">
@@ -290,10 +344,17 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
             <div className={styles.groups}>
               {categorizedGroups.map((group) => {
                 const st = groupState[group.key] ?? {};
+                const groupSensorSet = new Set(group.sensorIds);
+                const groupCombined = st.open
+                  ? mergeReadings(
+                      st.readings ?? [],
+                      liveReadings.filter((r) => groupSensorSet.has(r.sensor_id)),
+                    )
+                  : [];
                 const charts = st.open
                   ? markAffected(
                       groupReadings(
-                        (st.readings ?? []).filter((r) => {
+                        groupCombined.filter((r) => {
                           const ts = Date.parse(r.measured_at ?? r.received_at ?? "");
                           return Number.isFinite(ts) && ts >= xRange.min;
                         }),

@@ -118,7 +118,12 @@ class TelemetryService:
         if node.last_signal_received_at is None or heard_at > node.last_signal_received_at:
             node.last_signal_received_at = heard_at
         await self.engine.on_node_heard(node.node_id, heard_at)
-        await self.engine.on_relay_mode(node.node_id, telemetry.transport == "lora_relay", heard_at)
+        await self.engine.on_relay_mode(
+            node.node_id,
+            telemetry.transport == "lora_relay",
+            heard_at,
+            relayed_by=telemetry.relayed_by,
+        )
         await open_connectivity_session(self.session, node.node_id, heard_at)
 
         for sensor_dto in bridge.sensors:

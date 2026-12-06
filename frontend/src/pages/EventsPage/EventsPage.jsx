@@ -4,6 +4,7 @@ import { alertsService } from "../../shared/services/alertsService";
 import { buildingsService } from "../../shared/services/buildingsService";
 import { zonesService } from "../../shared/services/zonesService";
 import { useAlertStream } from "../../features/nodes/hooks/useAlertStream";
+import { formatTechnicalAlert } from "../../features/nodes/alertGroups";
 import SelectInput from "../../shared/ui/atoms/selects/SelectInput";
 import styles from "./EventsPage.module.css";
 
@@ -214,7 +215,7 @@ function EventsPage() {
                       </span>
                     )}
                     <h3 className={styles.title}>
-                      {alert.metric_code ?? alert.alert_code}
+                      {alert.metric_code ?? formatTechnicalAlert(alert.alert_code)?.label ?? alert.alert_code}
                       {alert.peak_value != null &&
                         ` (${alert.peak_value}${alert.unit ? ` ${alert.unit}` : ""})`}
                     </h3>

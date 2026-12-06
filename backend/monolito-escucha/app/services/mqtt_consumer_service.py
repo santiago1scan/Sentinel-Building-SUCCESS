@@ -106,6 +106,9 @@ class MQTTConsumerService:
                 )
                 return
 
+            if same_building_relay and not telemetry.relayed_by:
+                telemetry = telemetry.model_copy(update={"relayed_by": topic_node_code})
+
             # Call handler if set
             if self.message_handler:
                 try:

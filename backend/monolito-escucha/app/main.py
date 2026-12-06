@@ -18,6 +18,7 @@ from app.core.database import async_session_maker, close_db, init_db
 from app.core.exceptions import AppException
 from app.core.mqtt_handler import initialize_mqtt_handler, create_async_message_handler
 from app.services.alert_events import register_alert_event_listeners
+from app.services.reading_events import register_reading_event_listeners
 from app.services.mqtt_consumer_service import MQTTConsumerService
 from app.schemas.common import (
     ErrorDetail,
@@ -206,6 +207,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 
 # Include routers (only MQTT & Telemetry)
 register_alert_event_listeners()
+register_reading_event_listeners()
 
 app.add_middleware(
     CORSMiddleware,
