@@ -29,7 +29,14 @@ class FakeFloors:
         return self.zone_counts.get(floor_id, 0)
 
     async def create(self, data):
-        floor = SimpleNamespace(floor_id=self._next, **data)
+        defaults = {
+            "floorplan_path": None,
+            "floorplan_width": None,
+            "floorplan_height": None,
+            "grid_rows": 12,
+            "grid_cols": 20,
+        }
+        floor = SimpleNamespace(floor_id=self._next, **{**defaults, **data})
         self.rows[self._next] = floor
         self._next += 1
         return floor

@@ -80,7 +80,7 @@ class FakeNodeRepository:
     async def get(self, node_id):
         return SimpleNamespace(node_id=node_id) if self.node_exists else None
 
-    async def get_received_readings(self, node_id):
+    async def get_received_readings(self, node_id, *, sensor_ids=None, since=None, limit=1500):
         return self.rows
 
     async def get_sensors(self, node_id):

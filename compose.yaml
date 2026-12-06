@@ -1,16 +1,64 @@
 services:
+  # Inicialización automática de certificados TLS del broker (idempotente).
+  # Si ya existen en backend/mosquitto/certs/, no los sobrescribe.
+  mosquitto-certs-init:
+    image: alpine/openssl:latest
+    container_name: sentinel-mosquitto-certs-init
+    restart: "no"
+    volumes:
+      - ./backend/mosquitto/gen-certs.sh:/work/gen-certs.sh:ro
+      - ./backend/mosquitto/certs:/work/certs
+    environment:
+      MQTT_CERT_HOSTS: ${MQTT_CERT_HOSTS:-localhost,mosquitto,127.0.0.1}
+      MQTT_CERT_DAYS: ${MQTT_CERT_DAYS:-825}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -f /work/certs/server.crt ] && [ -f /work/certs/ca.crt ]; then
+          echo "Certificados TLS ya existen en /work/certs."
+        else
+          sh /work/gen-certs.sh
+        fi
+
+  # Inicialización automática de la base dynamic-security del broker (idempotente).
+  # Si ya existe backend/mosquitto/data/dynamic-security.json, no la reinicializa.
+  mosquitto-dynsec-init:
+    image: eclipse-mosquitto:2.0
+    container_name: sentinel-mosquitto-dynsec-init
+    restart: "no"
+    volumes:
+      - ./backend/mosquitto/data:/mosquitto/data
+    environment:
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:?Define MQTT_ADMIN_PASSWORD en el .env de la raíz}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -f /mosquitto/data/dynamic-security.json ]; then
+          echo "Base dynamic-security ya existe."
+        else
+          printf '%s\n%s\n' "$$MQTT_ADMIN_PASSWORD" "$$MQTT_ADMIN_PASSWORD" | \
+            mosquitto_ctrl dynsec init /mosquitto/data/dynamic-security.json admin
+          chown 1883:1883 /mosquitto/data/dynamic-security.json 2>/dev/null || true
+          echo "Base dynamic-security creada."
+        fi
+
   mosquitto:
     image: eclipse-mosquitto:2.0
     container_name: sentinel-mosquitto
     restart: unless-stopped
     # Solo MQTT sobre TLS. No se publica el 1883: el broker no escucha en claro.
-    # Antes de levantarlo: backend/mosquitto/gen-certs.sh y backend/mosquitto/init.sh (ver su README).
+    # Los certificados y dynamic-security.json se crean automáticamente con los init containers.
     ports:
       - "8883:8883"
     volumes:
       - ./backend/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./backend/mosquitto/data:/mosquitto/data
       - ./backend/mosquitto/certs:/mosquitto/certs:ro
+    depends_on:
+      mosquitto-certs-init:
+        condition: service_completed_successfully
+      mosquitto-dynsec-init:
+        condition: service_completed_successfully
     networks:
       - sentinel-net
     healthcheck:
@@ -19,6 +67,33 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Crea o actualiza en el broker la cuenta del consumidor de telemetría (escucha-consumer).
+  mosquitto-consumer-init:
+    build:
+      context: ./backend/monolito-consulta
+      dockerfile: Dockerfile
+    image: sentinel-monolito-consulta:latest
+    container_name: sentinel-mosquitto-consumer-init
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 8883
+      MQTT_TLS: "true"
+      MQTT_CA_FILE: /certs/ca.crt
+      MQTT_ADMIN_USERNAME: admin
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:?Define MQTT_ADMIN_PASSWORD en el .env de la raíz}
+      MQTT_CONSUMER_USERNAME: ${MQTT_CONSUMER_USERNAME:-escucha-consumer}
+      MQTT_CONSUMER_PASSWORD: ${MQTT_CONSUMER_PASSWORD:?Define MQTT_CONSUMER_PASSWORD en el .env de la raíz}
+    volumes:
+      - ./backend/mosquitto/certs:/certs:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - sentinel-net
+    command: python -m app.scripts.provision_consumer
 
   postgres:
     image: postgres:16
@@ -68,12 +143,12 @@ services:
       - "8089:8089"
     volumes:
       - ./backend/monolito-escucha:/app
-      - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+      - ./backend/mosquitto/certs:/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
-      mosquitto:
-        condition: service_healthy
+      mosquitto-consumer-init:
+        condition: service_completed_successfully
     networks:
       - sentinel-net
     dns:
@@ -114,7 +189,7 @@ services:
     ports:
       - "8090:8089"
     volumes:
-      - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+      - ./backend/mosquitto/certs:/certs:ro
       - media_uploads:/app/uploads
     depends_on:
       postgres:
@@ -144,7 +219,7 @@ services:
       - lora-brigadist-net
     volumes:
       - bridge_data:/app/data_bridge
-      - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+      - ./backend/mosquitto/certs:/certs:ro
     environment:
       # Tokens por nodo: "NODE-FLOOR-1=token1,NODE-FLOOR-2=token2" (definir en .env de la raíz)
       SENTINEL_NODE_TOKENS: ${SENTINEL_NODE_TOKENS:-}
@@ -202,7 +277,7 @@ services:
       - lora-brigadist-net
     volumes:
       - bridge_2_data:/app/data_bridge
-      - ./backend/mosquitto/certs/ca.crt:/certs/ca.crt:ro
+      - ./backend/mosquitto/certs:/certs:ro
     environment:
       SENTINEL_NODE_TOKENS: ${SENTINEL_NODE_TOKENS:-}
       SENTINEL_DATA_DIR: /app/data_bridge
