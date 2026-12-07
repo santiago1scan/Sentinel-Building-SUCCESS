@@ -1,0 +1,116 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  border-color: var(--acid-lime-border);
+}
+
+.canvas {
+  position: relative;
+  min-height: 150px;
+  padding: 16px;
+  display: flex;
+  align-items: flex-end;
+  background:
+    radial-gradient(circle at 75% 25%, rgba(37, 99, 235, 0.55), transparent 58%),
+    radial-gradient(circle at 18% 85%, rgba(200, 255, 0, 0.22), transparent 50%),
+    var(--midnight-950);
+}
+
+.card[data-accent="lime"] .canvas {
+  background:
+    radial-gradient(circle at 78% 28%, rgba(200, 255, 0, 0.34), transparent 52%),
+    radial-gradient(circle at 20% 80%, rgba(37, 99, 235, 0.45), transparent 58%),
+    var(--midnight-950);
+}
+
+.gridOverlay {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.chips {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips li {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 245, 251, 0.18);
+  background: rgba(7, 11, 20, 0.72);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.footer {
+  padding: 16px 18px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+}
+
+.category {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--acid-lime);
+}
+
+.title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.circleBtn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.card:hover .circleBtn {
+  background: var(--acid-lime);
+  border-color: var(--acid-lime);
+  color: var(--on-acid-lime);
+}

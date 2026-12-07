@@ -1,13 +1,12 @@
+import { Link } from "react-router";
 import LineChart from "../../../../shared/ui/molecules/charts/LineChart";
 import styles from "./MetricChartCard.module.css";
 
-const formatDate = (ms) => new Date(ms).toLocaleString("es");
-
 /**
- * Tarjeta de una métrica de un sensor: título, último valor, gráfica y la misma
- * información en tabla (vista alternativa para quien no ve la gráfica).
+ * Tarjeta intuitiva de una métrica de un sensor: título, último valor y gráfica interactiva.
+ * Hacer clic en cualquier parte de la gráfica abre la vista ampliada con filtros históricos.
  */
-function MetricChartCard({ group, xRange = null }) {
+function MetricChartCard({ group, xRange = null, nodeId = null }) {
   const metric = group.metric ?? null;
   const unit = metric?.unit ?? group.type?.default_unit ?? "";
   const sensorName = group.sensor?.code ?? `Sensor #${group.sensorId}`;
@@ -29,11 +28,6 @@ function MetricChartCard({ group, xRange = null }) {
 
   const rawSeries = group.series.find((s) => s.id === "raw");
   const incidentStart = group.alert?.startedAt ?? (rawSeries?.points?.[0]?.x ?? null);
-
-  const rows = group.series
-    .flatMap((s) => s.points.map((p) => ({ ...p, label: s.label })))
-    .sort((a, b) => b.x - a.x)
-    .slice(0, 20);
 
   return (
     <article className={styles.card} data-alert={group.alert ? group.alert.tone : undefined}>
@@ -57,36 +51,31 @@ function MetricChartCard({ group, xRange = null }) {
         )}
       </header>
 
-      <LineChart
-        series={group.series}
-        unit={unit}
-        band={band}
-        xRange={xRange}
-        incidentStart={incidentStart}
-        title={`Lecturas de ${title}`}
-      />
-
-      <details className={styles.table}>
-        <summary>Ver datos</summary>
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Tipo</th>
-              <th>Valor {unit && `(${unit})`}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.label}-${row.x}`}>
-                <td>{formatDate(row.x)}</td>
-                <td>{row.label}</td>
-                <td>{row.y}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      {nodeId != null ? (
+        <Link
+          to={`/panel/nodes/${nodeId}/metrics/${group.sensorId}/${group.metricId ?? "none"}`}
+          aria-label={`Ampliar gráfica de ${title}`}
+          style={{ display: "block", color: "inherit", textDecoration: "none", cursor: "pointer" }}
+        >
+          <LineChart
+            series={group.series}
+            unit={unit}
+            band={band}
+            xRange={xRange}
+            incidentStart={incidentStart}
+            title={`Lecturas de ${title}`}
+          />
+        </Link>
+      ) : (
+        <LineChart
+          series={group.series}
+          unit={unit}
+          band={band}
+          xRange={xRange}
+          incidentStart={incidentStart}
+          title={`Lecturas de ${title}`}
+        />
+      )}
     </article>
   );
 }

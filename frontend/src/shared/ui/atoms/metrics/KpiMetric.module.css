@@ -1,0 +1,39 @@
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.value {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.kpi[data-tone="lime"] .value {
+  color: var(--acid-lime);
+}
+
+.kpi[data-tone="cobalt"] .value {
+  color: var(--cobalt-bright);
+}
+
+.kpi[data-tone="alert"] .value {
+  color: var(--status-alert);
+}
+
+.label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sublabel {
+  font-size: 0.76rem;
+  color: var(--on-primary-muted);
+}

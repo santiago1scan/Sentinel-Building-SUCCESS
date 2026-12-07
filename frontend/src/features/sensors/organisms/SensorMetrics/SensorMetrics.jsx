@@ -313,7 +313,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
         ) : (
           <div className={styles.grid}>
             {preloadedGroups.map((group) => (
-              <MetricChartCard key={group.key} group={group} xRange={xRange} />
+              <MetricChartCard key={group.key} group={group} xRange={xRange} nodeId={nodeId} />
             ))}
           </div>
         )
@@ -333,7 +333,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
               ) : (
                 <div className={styles.grid}>
                   {alertedCharts.map((group) => (
-                    <MetricChartCard key={group.key} group={group} xRange={xRange} />
+                    <MetricChartCard key={group.key} group={group} xRange={xRange} nodeId={nodeId} />
                   ))}
                 </div>
               )}
@@ -401,7 +401,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
                       ) : (
                         <div className={styles.grid}>
                           {charts.map((chart) => (
-                            <MetricChartCard key={chart.key} group={chart} xRange={xRange} />
+                            <MetricChartCard key={chart.key} group={chart} xRange={xRange} nodeId={nodeId} />
                           ))}
                         </div>
                       )}

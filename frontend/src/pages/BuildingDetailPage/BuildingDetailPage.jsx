@@ -62,7 +62,16 @@ function BuildingDetailPage() {
     setState((prev) => (prev.status === "ready" ? { ...prev, building: updated } : prev));
   }
 
-  function handleFloorUpdated(updatedFloor) {
+  async function handlePhotoDelete() {
+    await buildingsService.deletePhoto(building.building_id ?? buildingId);
+    setState((prev) =>
+      prev.status === "ready"
+        ? { ...prev, building: { ...prev.building, photo_url: null } }
+        : prev,
+    );
+  }
+
+  function handleFloorUpdated(updatedFloor, clearedZoneIds = []) {
     setState((prev) =>
       prev.status === "ready"
         ? {
@@ -70,6 +79,12 @@ function BuildingDetailPage() {
             floors: prev.floors.map((f) =>
               f.floor_id === updatedFloor.floor_id ? updatedFloor : f,
             ),
+            zones:
+              clearedZoneIds.length > 0
+                ? prev.zones.map((z) =>
+                    clearedZoneIds.includes(z.zone_id) ? { ...z, grid_cells: [] } : z,
+                  )
+                : prev.zones,
           }
         : prev,
     );
@@ -93,6 +108,7 @@ function BuildingDetailPage() {
           hint=".jpg · Máx. 5 MB"
           fit="cover"
           onUpload={handlePhotoUpload}
+          onDelete={handlePhotoDelete}
         />
 
         <div className={styles.headerInfo}>

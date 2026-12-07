@@ -4,7 +4,6 @@ import styles from "./Sidebar.module.css";
 const menuItems = [
   { to: "/panel", name: "Panel principal", icon: "⌂" },
   { to: "/edificios", name: "Edificios", icon: "▦" },
-  { to: "/zonas", name: "Zonas", icon: "▱" },
   { to: "/nodos", name: "Nodos sensores", icon: "◉" },
   { to: "/eventos", name: "Eventos", icon: "⚠" },
   { to: "/historial", name: "Historial", icon: "◷" },

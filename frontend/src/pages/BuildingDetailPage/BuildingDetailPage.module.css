@@ -1,25 +1,21 @@
-/* Ocupa el alto disponible: el encabezado va arriba y la grilla de pisos llena lo que queda. */
+/* Flujo natural de página: el encabezado del edificio se desplaza con el scroll y no queda anclado. */
 .page {
   display: flex;
   flex-direction: column;
   gap: 28px;
-  flex: 1;
   width: 100%;
   min-width: 0;
-  min-height: 0;
   color: var(--text);
 }
 
 .header {
   display: grid;
-  grid-template-columns: 3fr 7fr;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
   align-items: center;
-  gap: 18px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  gap: 24px;
+  padding: 0 0 22px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
 }
 
 @media (max-width: 680px) {

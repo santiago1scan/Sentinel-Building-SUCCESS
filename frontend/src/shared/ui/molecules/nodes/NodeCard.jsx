@@ -1,5 +1,6 @@
 import NodeStatusBadge from "../../atoms/nodes/NodeStatusBadge";
 import NodeAlerts from "./NodeAlerts";
+import NodePlanPreview from "./NodePlanPreview";
 import styles from "./NodeCard.module.css";
 
 /**
@@ -14,6 +15,11 @@ function NodeCard({ node, status, alertGroups = [], handling = {}, onHandle = ()
         <h3 className={styles.name}>{node.name}</h3>
         <NodeStatusBadge status={status} />
       </header>
+
+      <NodePlanPreview
+        node={node}
+        alertStatus={status === "alert" || status === "warning" ? status : null}
+      />
 
       <dl className={styles.details}>
         <div>

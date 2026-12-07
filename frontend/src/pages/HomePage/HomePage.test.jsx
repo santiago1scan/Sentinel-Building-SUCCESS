@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import HomePage from "./HomePage";
 
@@ -11,34 +11,37 @@ function renderHome() {
   );
 }
 
-describe("HomePage (inicio público)", () => {
+describe("HomePage (landing page pública)", () => {
   afterEach(() => {
     cleanup();
   });
 
-  it("presenta el proyecto con su propuesta de valor", () => {
-    renderHome();
-
-    expect(
-      screen.getByRole("heading", { name: "Sabe qué pasa en cada piso, en tiempo real." }),
-    ).toBeTruthy();
-    expect(screen.getByText(/conecta los sensores de cada edificio/)).toBeTruthy();
-  });
-
-  it("el encabezado tiene el nombre del proyecto y el botón de inicio de sesión", () => {
+  it("presenta el proyecto con su propuesta de valor y secciones de servicios", () => {
     renderHome();
 
     expect(screen.getByRole("link", { name: "Sentinel Building" })).toBeTruthy();
-    expect(
-      screen.getByRole("banner").querySelector("a[href='/login']").textContent,
-    ).toBe("Iniciar sesión");
+    expect(screen.getByText(/conecta los sensores de cada edificio/i)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Monitoreo Estructural y Ambiental/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Resiliencia Offline y Malla LoRa/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Coordinación de Emergencias y Brigadistas/i })).toBeTruthy();
   });
 
-  it("el llamado a la acción también lleva al login", () => {
+  it("permite alternar hotspots interactivos sobre el edificio en el hero", () => {
     renderHome();
 
-    const links = screen.getAllByRole("link", { name: "Iniciar sesión" });
-    expect(links.length).toBe(2);
-    links.forEach((link) => expect(link.getAttribute("href")).toBe("/login"));
+    expect(screen.getByText(/Detección térmica por zonas/i)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Respaldo LoRa SX1262/i })[0]);
+    expect(screen.getByText(/Continuidad total sin Internet/i)).toBeTruthy();
+  });
+
+  it("el encabezado y los llamados a la acción llevan al login", () => {
+    renderHome();
+
+    const headerLogin = screen.getByRole("banner").querySelector("a[href='/login']");
+    expect(headerLogin).toBeTruthy();
+    expect(headerLogin.textContent).toMatch(/Iniciar sesión/i);
+
+    const cta = screen.getByRole("link", { name: /Acceder al panel/i });
+    expect(cta.getAttribute("href")).toBe("/login");
   });
 });

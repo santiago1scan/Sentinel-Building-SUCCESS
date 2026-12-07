@@ -50,8 +50,9 @@
 
 .link:hover,
 .active {
-  background: var(--brand-accent);
-  color: var(--on-primary);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
+  box-shadow: inset 3px 0 0 var(--acid-lime);
 }
 
 .icon {

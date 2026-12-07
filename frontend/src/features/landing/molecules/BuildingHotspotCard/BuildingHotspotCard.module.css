@@ -1,0 +1,131 @@
+.layer {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 320px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 16px 0 18px;
+}
+
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  z-index: 4;
+}
+
+.pinCore {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--midnight-950);
+  box-shadow: 0 0 12px rgba(241, 245, 251, 0.8);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.pinActive .pinCore,
+.pin:hover .pinCore {
+  background: var(--acid-lime);
+  transform: scale(1.2);
+  box-shadow: 0 0 16px var(--acid-lime);
+}
+
+.pinPulse {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(200, 255, 0, 0.6);
+  animation: hotspotPulse 2s ease-out infinite;
+}
+
+.pinActive .pinPulse {
+  border-color: var(--acid-lime);
+}
+
+@keyframes hotspotPulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.glassCard {
+  position: relative;
+  z-index: 5;
+  width: min(370px, 100%);
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(241, 245, 251, 0.2);
+  background: rgba(7, 11, 20, 0.72);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+}
+
+.glassEyebrow {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--acid-lime);
+}
+
+.glassTitle {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.specs {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 0.8rem;
+}
+
+.specRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.specRow dt {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.specRow dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .layer {
+    min-height: auto;
+    padding: 8px 0 16px;
+  }
+  .pin {
+    display: none;
+  }
+  .glassCard {
+    width: 100%;
+  }
+}

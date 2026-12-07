@@ -1,0 +1,58 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.pill:hover {
+  transform: translateY(-1px);
+}
+
+.ghost {
+  border: 1px solid rgba(241, 245, 251, 0.28);
+  background: rgba(7, 11, 20, 0.45);
+  color: var(--text);
+  backdrop-filter: blur(8px);
+}
+
+.ghost:hover,
+.ghost.active {
+  border-color: var(--acid-lime);
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
+}
+
+.lime {
+  border: 1px solid var(--acid-lime);
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
+}
+
+.lime:hover {
+  background: var(--acid-lime-hover);
+  border-color: var(--acid-lime-hover);
+}
+
+.cobalt {
+  border: 1px solid var(--cobalt);
+  background: var(--cobalt);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-glow-cobalt);
+}
+
+.cobalt:hover {
+  background: var(--cobalt-bright);
+  border-color: var(--cobalt-bright);
+}

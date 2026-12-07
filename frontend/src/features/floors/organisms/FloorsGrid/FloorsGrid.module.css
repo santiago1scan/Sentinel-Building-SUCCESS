@@ -1,10 +1,8 @@
-/* Pisos en una columna, cada uno a todo el ancho. La lista hace scroll si no cabe. */
+/* Pisos en una columna, cada uno a todo el ancho, acompañando el scroll natural de la página. */
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
-  min-height: 0;
-  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;

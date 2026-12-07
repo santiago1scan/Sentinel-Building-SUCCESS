@@ -8,20 +8,14 @@ import PanelPage from "./pages/PanelPage/PanelPage";
 import CreateBuildingPage from "./pages/CreateBuildingPage/CreateBuildingPage";
 import NodeDetailPage from "./pages/NodeDetailPage/NodeDetailPage";
 import NodeAlertsHistoryPage from "./pages/NodeAlertsHistoryPage/NodeAlertsHistoryPage";
+import MetricDetailPage from "./pages/MetricDetailPage/MetricDetailPage";
 import BuildingDetailPage from "./pages/BuildingDetailPage/BuildingDetailPage";
+import FloorDetailPage from "./pages/FloorDetailPage/FloorDetailPage";
 import ZoneGridPage from "./pages/ZoneGridPage/ZoneGridPage";
 import EventsPage from "./pages/EventsPage/EventsPage";
 import HistoryPage from "./pages/HistoryPage/HistoryPage";
-
-/** Marcador para las secciones que aún no tienen pantalla. */
-function ModuleInProgress({ name }) {
-  return (
-    <section className="card">
-      <h2>{name}</h2>
-      <p>Este módulo está en desarrollo.</p>
-    </section>
-  );
-}
+import AllNodesPage from "./pages/AllNodesPage/AllNodesPage";
+import BuildingsSection from "./features/buildings/organisms/BuildingsSection/BuildingsSection";
 
 function App() {
   return (
@@ -40,12 +34,13 @@ function App() {
           <Route path="panel" element={<PanelPage />} />
           <Route path="panel/builders/create" element={<CreateBuildingPage />} />
           <Route path="panel/builders/:buildingId" element={<BuildingDetailPage />} />
+          <Route path="panel/floors/:floorId" element={<FloorDetailPage />} />
           <Route path="panel/zones/:zoneId/grid" element={<ZoneGridPage />} />
           <Route path="panel/nodes/:nodeId" element={<NodeDetailPage />} />
           <Route path="panel/nodes/:nodeId/alerts" element={<NodeAlertsHistoryPage />} />
-          <Route path="edificios" element={<ModuleInProgress name="Edificios" />} />
-          <Route path="zonas" element={<ModuleInProgress name="Zonas" />} />
-          <Route path="nodos" element={<ModuleInProgress name="Nodos sensores" />} />
+          <Route path="panel/nodes/:nodeId/metrics/:sensorId/:metricId" element={<MetricDetailPage />} />
+          <Route path="edificios" element={<BuildingsSection />} />
+          <Route path="nodos" element={<AllNodesPage />} />
           <Route path="eventos" element={<EventsPage />} />
           <Route path="historial" element={<HistoryPage />} />
         </Route>

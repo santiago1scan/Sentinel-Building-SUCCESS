@@ -15,10 +15,6 @@ const pageInfo = {
     title: "Edificios",
     subtitle: "Administración de edificios registrados",
   },
-  "/zonas": {
-    title: "Zonas",
-    subtitle: "Organización de pisos y zonas monitoreadas",
-  },
   "/nodos": {
     title: "Nodos sensores",
     subtitle: "Registro, asignación y estado de dispositivos",
@@ -38,8 +34,14 @@ function buildingInfo(pathname) {
   if (/^\/panel\/builders\/\d+$/.test(pathname)) {
     return { title: "Edificio", subtitle: "Pisos y zonas del edificio" };
   }
+  if (/^\/panel\/floors\/\d+$/.test(pathname)) {
+    return { title: "Detalle de piso", subtitle: "Plano, zonas marcadas, nodos y alertas del piso" };
+  }
   if (/^\/panel\/nodes\/\d+\/alerts$/.test(pathname)) {
     return { title: "Historial de alertas", subtitle: "Alertas registradas para el nodo" };
+  }
+  if (/^\/panel\/nodes\/\d+\/metrics\/.+/.test(pathname)) {
+    return { title: "Métrica ampliada", subtitle: "Evolución histórica y alertas de la métrica" };
   }
   if (/^\/panel\/zones\/\d+\/grid$/.test(pathname)) {
     return { title: "Marcar zona", subtitle: "Selecciona las cuadrículas que cubre esta zona en el plano" };
