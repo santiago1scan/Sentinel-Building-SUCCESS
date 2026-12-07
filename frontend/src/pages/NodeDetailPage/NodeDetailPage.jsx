@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
+import { MdArrowBack, MdHistory } from "react-icons/md";
 import { useNodeDetail } from "../../features/nodes/hooks/useNodeDetail";
 import { useNodeAlerts } from "../../features/nodes/hooks/useNodeAlerts";
 import { buildCatalog, findActiveRelay, groupAlerts } from "../../features/nodes/alertGroups";
+import EyebrowLabel from "../../shared/ui/atoms/badges/EyebrowLabel";
 import NodeSummary from "../../features/nodes/organisms/NodeSummary/NodeSummary";
 import ConnectivityHistory from "../../features/nodes/organisms/ConnectivityHistory/ConnectivityHistory";
 import SensorMetrics from "../../features/sensors/organisms/SensorMetrics/SensorMetrics";
@@ -11,9 +13,8 @@ import NodeAlerts from "../../shared/ui/molecules/nodes/NodeAlerts";
 import styles from "./NodeDetailPage.module.css";
 
 /**
- * Un nodo con toda su información. La página solo compone los contenedores de los features. Si el nodo
- * tiene alertas, muestra la misma alerta por categoría que /panel y sube las gráficas afectadas. Al atenderla
- * deja de verse en rojo (la fila queda listada, en neutro, mientras la condición continúe).
+ * Detalle completo de un nodo. Prioriza las alertas activas en la parte superior,
+ * seguido del resumen visual con plano, gráficas de métricas, sensores y conectividad.
  */
 function NodeDetailPage() {
   const { nodeId } = useParams();
@@ -43,18 +44,17 @@ function NodeDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link to={-1} className={styles.back}>
-        ← Volver
-      </Link>
+      <div className={styles.topBar}>
+        <Link to={-1} className={styles.back}>
+          <MdArrowBack aria-hidden="true" />
+          Volver
+        </Link>
 
-      <NodeSummary
-        node={detail.node}
-        sensorCount={detail.sensors.length}
-        readingCount={detail.readings.length}
-        connectivity={detail.connectivity}
-        relay={activeRelay}
-        alertStatus={pendingGroups.length > 0 ? severity : null}
-      />
+        <Link to={`/panel/nodes/${nodeId}/alerts`} className={styles.historyButton}>
+          <MdHistory aria-hidden="true" />
+          Historial de alertas
+        </Link>
+      </div>
 
       {streamDown && (
         <p role="status" className={styles.notice}>
@@ -66,14 +66,36 @@ function NodeDetailPage() {
           {actionError}
         </p>
       )}
+
       {alertGroups.length > 0 && (
         <section className={styles.alerts} data-status={severity} aria-labelledby="node-alerts-title">
-          <h3 id="node-alerts-title" className={styles.alertsTitle}>
-            Alertas del nodo
-          </h3>
+          <div className={styles.alertsHead}>
+            <div>
+              <EyebrowLabel tone={severity === "attended" ? "cobalt" : "lime"}>
+                {pendingGroups.length > 0 ? "Atención prioritaria" : "Seguimiento"}
+              </EyebrowLabel>
+              <h3 id="node-alerts-title" className={styles.alertsTitle}>
+                Alertas del nodo
+              </h3>
+            </div>
+            <span className={styles.alertsCount} data-status={severity}>
+              {pendingGroups.length > 0
+                ? `${pendingGroups.length} pendiente(s)`
+                : "Todas atendidas"}
+            </span>
+          </div>
           <NodeAlerts groups={alertGroups} handling={handling} onHandle={handleGroup} />
         </section>
       )}
+
+      <NodeSummary
+        node={detail.node}
+        sensorCount={detail.sensors.length}
+        readingCount={detail.readings.length}
+        connectivity={detail.connectivity}
+        relay={activeRelay}
+        alertStatus={pendingGroups.length > 0 ? severity : null}
+      />
 
       <SensorMetrics
         nodeId={nodeId}
@@ -83,13 +105,11 @@ function NodeDetailPage() {
         alerts={pending}
         now={detail.now}
       />
-      <div className={styles.historyAction}>
-        <Link to={`/panel/nodes/${nodeId}/alerts`} className={styles.historyButton}>
-          Historial de alertas
-        </Link>
+
+      <div className={styles.secondaryGrid}>
+        <SensorList sensors={detail.sensors} sensorTypes={detail.sensorTypes} />
+        <ConnectivityHistory logs={detail.logs} now={detail.now} />
       </div>
-      <SensorList sensors={detail.sensors} sensorTypes={detail.sensorTypes} />
-      <ConnectivityHistory logs={detail.logs} now={detail.now} />
     </div>
   );
 }

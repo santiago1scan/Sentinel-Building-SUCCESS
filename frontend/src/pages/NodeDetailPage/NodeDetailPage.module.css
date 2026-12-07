@@ -1,55 +1,122 @@
 .page {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: 26px;
+  padding-bottom: 32px;
   width: 100%;
   min-width: 0;
   color: var(--text);
 }
 
+.topBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .back {
-  justify-self: start;
-  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
   text-decoration: none;
-  font-weight: bold;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.back:hover {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
+}
+
+.historyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.historyButton:hover {
+  background: var(--acid-lime);
+  border-color: var(--acid-lime);
+  color: var(--on-acid-lime);
 }
 
 .error {
   margin: 0;
-  padding: 11px 14px;
-  border-radius: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--status-alert);
   background: var(--status-alert-bg);
   color: var(--status-alert-text);
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .notice {
   margin: 0;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text);
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--status-warning);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  font-weight: 600;
 }
 
-/* La misma presentación que la tarjeta del nodo en /panel: borde y fondo del estado más severo. */
+/* Bloque prioritario de alertas en la parte superior del detalle del nodo. */
 .alerts {
   display: grid;
-  gap: 12px;
-  padding: 16px;
-  border: 2px solid var(--status-warning);
-  border-radius: 13px;
-  background: var(--status-warning-bg);
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid var(--status-warning);
+  border-left: 4px solid var(--status-warning);
+  border-radius: 18px;
+  background: linear-gradient(165deg, var(--status-warning-bg) 0%, var(--midnight-900) 100%);
   box-shadow: var(--shadow-card);
 }
 
 .alerts[data-status="alert"] {
   border-color: var(--status-alert);
-  background: var(--status-alert-bg);
+  border-left-color: var(--status-alert);
+  background: linear-gradient(165deg, var(--status-alert-bg) 0%, var(--midnight-900) 100%);
+  box-shadow: 0 12px 32px rgba(248, 113, 113, 0.18);
+}
+
+.alerts[data-status="attended"] {
+  border-color: var(--line-strong);
+  border-left-color: var(--cobalt-bright);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.alertsHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .alertsTitle {
   margin: 0;
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 2vw, 1.45rem);
+  letter-spacing: -0.015em;
   color: var(--status-warning-text);
 }
 
@@ -57,29 +124,35 @@
   color: var(--status-alert-text);
 }
 
-/* Todas atendidas: la condición puede seguir, pero ya no pide acción. */
-.alerts[data-status="attended"] {
-  border-color: var(--status-off);
-  background: var(--status-off-bg);
-}
-
 .alerts[data-status="attended"] .alertsTitle {
-  color: var(--status-off-text);
+  color: var(--text);
 }
 
-.historyAction {
-  display: flex;
-  justify-content: flex-start;
+.alertsCount {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(5, 8, 17, 0.55);
+  border: 1px solid var(--status-warning);
+  color: var(--status-warning-text);
 }
 
-.historyButton {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.55rem 1.05rem;
-  border-radius: 8px;
-  background: var(--brand-accent);
-  color: var(--on-primary);
-  text-decoration: none;
-  font-size: 0.92rem;
-  font-weight: 600;
+.alertsCount[data-status="alert"] {
+  border-color: var(--status-alert);
+  background: var(--status-alert);
+  color: var(--midnight-950);
+}
+
+.alertsCount[data-status="attended"] {
+  border-color: var(--acid-lime-border);
+  color: var(--acid-lime);
+}
+
+.secondaryGrid {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
 }

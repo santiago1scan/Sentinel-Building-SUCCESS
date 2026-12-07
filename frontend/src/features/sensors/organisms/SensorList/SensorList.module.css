@@ -1,18 +1,20 @@
 .section {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   color: var(--text);
 }
 
 .title {
   margin: 0;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 1.8vw, 1.4rem);
+  letter-spacing: -0.02em;
 }
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -20,20 +22,21 @@
 
 .sensor {
   display: grid;
-  gap: 2px;
-  padding: 12px;
+  gap: 4px;
+  padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-left: 3px solid var(--cobalt);
+  border-radius: 14px;
   background: var(--surface);
-  font-size: 14px;
+  font-size: 0.9rem;
 }
 
 .sensor span {
   color: var(--text-muted);
+  font-size: 0.8rem;
 }
 
 .empty {
   margin: 0;
   color: var(--text-muted);
-  font-style: italic;
 }

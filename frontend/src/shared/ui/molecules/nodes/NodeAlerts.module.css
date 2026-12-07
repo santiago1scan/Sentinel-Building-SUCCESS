@@ -1,6 +1,6 @@
 .alertList {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10,10 +10,11 @@
   position: relative;
   display: grid;
   gap: 8px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--surface);
-  border-left: 4px solid var(--status-warning);
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(5, 8, 17, 0.56);
+  border-left: 3px solid var(--status-warning);
 }
 
 .alertGroup[data-severity="alert"] {
