@@ -9,6 +9,7 @@ from __future__ import annotations
 import random
 import threading
 from collections import deque
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -390,9 +391,128 @@ class BrigadistService:
             n.pop("_priority_rank", None)
         return nodes
 
-    def node_metrics(self, node: int, limit: int = 300) -> dict[str, Any]:
+    @staticmethod
+    def _within_minutes(iso_ts: str | None, minutes: int | None) -> bool:
+        if minutes is None or minutes <= 0:
+            return True
+        if not iso_ts:
+            return False
+        try:
+            dt = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+            return dt >= cutoff
+        except ValueError:
+            return True
+
+    def network_stats(self, *, zone: str = "", minutes: int | None = None) -> dict[str, Any]:
+        """Estadísticas de red y estado de nodos por zona filtrables por zona y tiempo (US27/US28)."""
+        all_packets = self.repo.list_recent_packets(limit=1000)
+        zones_available = sorted({str(p["zone"]) for p in all_packets if p.get("zone")})
+        zone_filter = zone.strip().upper()
+
+        filtered = [
+            p for p in all_packets
+            if self._within_minutes(p.get("received_at"), minutes)
+            and (not zone_filter or str(p.get("zone", "")).upper() == zone_filter)
+        ]
+
+        rssi_vals = [float(p["rssi_dbm"]) for p in filtered if p.get("rssi_dbm") is not None]
+        snr_vals = [float(p["snr_db"]) for p in filtered if p.get("snr_db") is not None]
+        alerts_list = [p for p in filtered if p["frame_type"] == "ALERT"]
+        readings_list = [p for p in filtered if p["frame_type"] == "READING"]
+        unconfirmed_total = sum(1 for p in alerts_list if p.get("human_status") == "WAITING")
+
+        # Agrupación por zona y por nodo dentro de cada zona.
+        by_zone: dict[str, list[dict[str, Any]]] = {}
+        for pkt in filtered:
+            by_zone.setdefault(str(pkt["zone"]), []).append(pkt)
+
+        zones_summary: list[dict[str, Any]] = []
+        for z_name in sorted(by_zone.keys()):
+            z_pkts = by_zone[z_name]
+            z_rssi = [float(p["rssi_dbm"]) for p in z_pkts if p.get("rssi_dbm") is not None]
+            z_snr = [float(p["snr_db"]) for p in z_pkts if p.get("snr_db") is not None]
+            by_node: dict[int, list[dict[str, Any]]] = {}
+            for pkt in z_pkts:
+                by_node.setdefault(int(pkt["node"]), []).append(pkt)
+
+            zone_nodes: list[dict[str, Any]] = []
+            z_unconfirmed = 0
+            z_emergency_nodes = 0
+            for nid in sorted(by_node.keys()):
+                npkts = by_node[nid]
+                latest = npkts[0]
+                nalerts = [p for p in npkts if p["frame_type"] == "ALERT"]
+                nwait = [p for p in nalerts if p.get("human_status") == "WAITING"]
+                if nwait:
+                    nst = "EMERGENCY_WAITING"
+                    z_emergency_nodes += 1
+                    z_unconfirmed += len(nwait)
+                elif nalerts:
+                    nst = "EMERGENCY_CONFIRMED"
+                    z_emergency_nodes += 1
+                else:
+                    nst = "NORMAL"
+                ref = nalerts[0] if nalerts else latest
+                zone_nodes.append({
+                    "node": nid,
+                    "node_code": f"NODE-{nid}",
+                    "status": nst,
+                    "event": ref["event"],
+                    "sensor": ref["sensor"],
+                    "battery_mv": latest["battery_mv"],
+                    "rssi_dbm": latest.get("rssi_dbm"),
+                    "last_seen_at": latest["received_at"],
+                })
+
+            z_status = (
+                "EMERGENCY_WAITING"
+                if z_unconfirmed > 0
+                else ("EMERGENCY_CONFIRMED" if z_emergency_nodes > 0 else "NORMAL")
+            )
+            zones_summary.append({
+                "zone": z_name,
+                "status": z_status,
+                "nodes_count": len(zone_nodes),
+                "emergency_nodes": z_emergency_nodes,
+                "unconfirmed_alerts": z_unconfirmed,
+                "packets_count": len(z_pkts),
+                "avg_rssi_dbm": round(sum(z_rssi) / len(z_rssi), 1) if z_rssi else None,
+                "avg_snr_db": round(sum(z_snr) / len(z_snr), 1) if z_snr else None,
+                "nodes": zone_nodes,
+            })
+
+        zones_summary.sort(
+            key=lambda z: (
+                0 if z["status"] == "EMERGENCY_WAITING" else (1 if z["status"] == "EMERGENCY_CONFIRMED" else 2),
+                z["zone"],
+            )
+        )
+
+        counts = self.repo.counts()
+        return {
+            "zone_filter": zone_filter or None,
+            "window_minutes": minutes,
+            "zones_available": zones_available,
+            "total_packets": len(filtered),
+            "alerts_count": len(alerts_list),
+            "readings_count": len(readings_list),
+            "unconfirmed_alerts": unconfirmed_total,
+            "avg_rssi_dbm": round(sum(rssi_vals) / len(rssi_vals), 1) if rssi_vals else None,
+            "avg_snr_db": round(sum(snr_vals) / len(snr_vals), 1) if snr_vals else None,
+            "duplicate_frames": self.duplicate_frames,
+            "invalid_frames": counts["invalid_frames"],
+            "zones": zones_summary,
+        }
+
+    def node_metrics(self, node: int, limit: int = 300, minutes: int | None = None) -> dict[str, Any]:
         """Agrupa datos crudos de un nodo por sensor y por métrica (como SensorMetrics del frontend)."""
-        packets = self.repo.list_node_packets(node, limit=limit)
+        packets = [
+            p for p in self.repo.list_node_packets(node, limit=limit)
+            if self._within_minutes(p.get("received_at"), minutes)
+        ]
         sensors_map: dict[str, dict[str, dict[str, Any]]] = {}
         rssi_series: list[dict[str, Any]] = []
 

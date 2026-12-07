@@ -258,6 +258,46 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
             finally:
                 service.close()
 
+    def test_network_stats_filters_by_zone_and_time_window(self) -> None:
+        key = b"stats-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+            )
+            try:
+                a1 = LoRaFrame(ALERT, str(uuid.uuid4()), 1, 2, 2, 1, 1700000001, 4800, 4000, 12000, metric=6)
+                r2 = LoRaFrame(READING, str(uuid.uuid4()), 2, 1, 0, 1, 1700000002, 50, 250, 12100, metric=1)
+                service._receive(encode(a1, key), ("127.0.0.1", 54001), rssi_dbm=-70.0, snr_db=8.0)
+                service._receive(encode(r2, key), ("127.0.0.1", 54002), rssi_dbm=-90.0, snr_db=4.0)
+
+                all_stats = service.network_stats(minutes=60)
+                self.assertEqual(all_stats["total_packets"], 2)
+                self.assertEqual(all_stats["alerts_count"], 1)
+                self.assertEqual(all_stats["readings_count"], 1)
+                self.assertEqual(all_stats["unconfirmed_alerts"], 1)
+                self.assertEqual(all_stats["avg_rssi_dbm"], -80.0)
+                self.assertEqual(all_stats["avg_snr_db"], 6.0)
+                self.assertEqual(all_stats["zones_available"], ["ZONE-F1", "ZONE-F2"])
+                # ZONE-F1 en emergencia debe aparecer primero.
+                self.assertEqual(all_stats["zones"][0]["zone"], "ZONE-F1")
+                self.assertEqual(all_stats["zones"][0]["status"], "EMERGENCY_WAITING")
+
+                # Filtrar solo por ZONE-F2.
+                z2 = service.network_stats(zone="ZONE-F2", minutes=60)
+                self.assertEqual(z2["total_packets"], 1)
+                self.assertEqual(z2["alerts_count"], 0)
+                self.assertEqual(len(z2["zones"]), 1)
+                self.assertEqual(z2["zones"][0]["zone"], "ZONE-F2")
+                self.assertEqual(z2["zones"][0]["status"], "NORMAL")
+            finally:
+                service.close()
+
 
 if __name__ == "__main__":
     unittest.main()

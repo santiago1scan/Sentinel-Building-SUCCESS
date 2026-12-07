@@ -29,7 +29,17 @@ body{margin:0;padding:18px;background:radial-gradient(circle at top,#142e24,#071
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #2b4a3c;padding-bottom:14px}
 .brand{font-size:17px;font-weight:800;letter-spacing:.03em}
 .live{color:#69e89c;font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px}
+.live.offline{color:#f0b24a}
 .dot{width:9px;height:9px;border-radius:50%;background:#69e89c;box-shadow:0 0 10px #69e89c}
+.live.offline .dot{background:#f0b24a;box-shadow:0 0 10px #f0b24a}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:#0c1b14;border:1px solid #2b4a3c;border-radius:12px;padding:12px}
+.kpi-label{font-size:11.5px;color:#9cb3a6;text-transform:uppercase;letter-spacing:.04em}
+.kpi-val{font-size:21px;font-weight:800;margin-top:4px;color:#e7f5ec}
+.kpi.alert .kpi-val{color:#ff8a8a}
+.zone-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.zone-nodes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.filter-select{background:#0a1711;color:#e7f5ec;border:1px solid #2f5141;border-radius:9px;padding:8px 11px;font-size:13px}
 .stats{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .pill{background:#0c1b14;border:1px solid #2f5141;border-radius:999px;padding:6px 12px;font-size:12.5px}
 .pill.alert{border-color:#c94545;color:#ffd4d4;background:#261010}
@@ -139,13 +149,14 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
     <div class='brand'>SENTINEL · RADAR DEL BRIGADISTA</div>
     <div id='mode' class='meta'>Monolito FastAPI + SQLite · LoRa SX1262</div>
   </div>
-  <div class='live'><span class='dot'></span>RADIO ACTIVA</div>
+  <div id='live-indicator' class='live'><span class='dot'></span><span id='live-text'>RADIO ACTIVA</span></div>
 </header>
 
 <div id='stats' class='stats'></div>
 
 <nav class='tabs'>
-  <button class='tab active' data-tab='radar' onclick="setTab('radar')">Radar</button>
+  <button class='tab active' data-tab='radar' onclick="setTab('radar')">Proximidad</button>
+  <button class='tab' data-tab='zones' onclick="setTab('zones')">Estadísticas y Zonas (US27/US28)</button>
   <button class='tab' data-tab='alerts' onclick="setTab('alerts')">Historial Alertas (US25)</button>
   <button class='tab' data-tab='readings' onclick="setTab('readings')">Lecturas crudas (US24/US26)</button>
 </nav>
@@ -188,12 +199,39 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
   <!-- VISTA DETALLE DEL NODO (solo al entrar a un nodo) -->
   <div id='radar-detail' class='hidden'>
     <div class='detail-bar'>
-      <button class='back-btn' onclick='closeNodeDetail()'>← Volver al radar</button>
-      <span id='detail-meta' class='meta'></span>
+      <button class='back-btn' onclick='closeNodeDetail()'>← Volver a proximidad</button>
+      <div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap'>
+        <select id='detail-window' class='filter-select' onchange='onDetailWindowChange()' aria-label='Rango de tiempo'>
+          <option value=''>Todo el historial</option>
+          <option value='15'>Últimos 15 min</option>
+          <option value='60'>Última 1 hora</option>
+          <option value='360'>Últimas 6 horas</option>
+          <option value='1440'>Últimas 24 horas</option>
+        </select>
+        <span id='detail-meta' class='meta'></span>
+      </div>
     </div>
     <div id='detail-summary'></div>
     <div id='node-metrics-panel' class='metrics-section'></div>
   </div>
+</section>
+
+<section id='view-zones' class='hidden'>
+  <h2>Estadísticas de red y estado por zona (US27 / US28)</h2>
+  <div class='toolbar'>
+    <select id='stats-zone' class='filter-select' onchange='onStatsFilterChange()' aria-label='Filtrar por zona'>
+      <option value=''>Todas las zonas</option>
+    </select>
+    <select id='stats-window' class='filter-select' onchange='onStatsFilterChange()' aria-label='Filtrar por rango de tiempo'>
+      <option value=''>Todo el historial</option>
+      <option value='15'>Últimos 15 min</option>
+      <option value='60'>Última 1 hora</option>
+      <option value='360'>Últimas 6 horas</option>
+      <option value='1440'>Últimas 24 horas</option>
+    </select>
+  </div>
+  <div id='net-kpis' class='kpi-grid'></div>
+  <div id='zones-grid' class='zone-grid'></div>
 </section>
 
 <section id='view-alerts' class='hidden'>
@@ -208,11 +246,15 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
 </div>
 
 <script>
+const CACHE_KEY = 'sentinel_brigadist_cache_v1';
 const state = {
   tab: 'radar',
   filter: 'emergency',
   query: '',
   openedNode: null,
+  detailMinutes: '',
+  statsZone: '',
+  statsMinutes: '',
   radioMode: 'udp',
   nodes: [],
   draggingSlider: false,
@@ -231,9 +273,25 @@ function timeAgo(iso){
 function setTab(tab){
   state.tab = tab;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
-  ['radar','alerts','readings'].forEach(id=>{
+  ['radar','zones','alerts','readings'].forEach(id=>{
     document.getElementById('view-'+id).classList.toggle('hidden', id!==tab);
   });
+}
+
+function onStatsFilterChange(){
+  state.statsZone = document.getElementById('stats-zone').value || '';
+  state.statsMinutes = document.getElementById('stats-window').value || '';
+  load();
+}
+
+function onDetailWindowChange(){
+  state.detailMinutes = document.getElementById('detail-window').value || '';
+  if(state.openedNode) loadNodeMetrics(state.openedNode);
+}
+
+function openNodeFromZone(nodeId){
+  setTab('radar');
+  openNodeDetail(nodeId);
 }
 
 function setFilter(f){
@@ -505,8 +563,9 @@ function buildSchematicMapSvg(m, inEmergency){
 async function loadNodeMetrics(nodeId){
   const panel = document.getElementById('node-metrics-panel');
   if(!nodeId) return;
+  const mq = state.detailMinutes ? `?minutes=${encodeURIComponent(state.detailMinutes)}` : '';
   const [data, mapData] = await Promise.all([
-    fetch(`/api/nodes/${nodeId}/metrics`).then(r=>r.json()),
+    fetch(`/api/nodes/${nodeId}/metrics${mq}`).then(r=>r.json()),
     fetch(`/api/nodes/${nodeId}/map`).then(r=>r.json()),
   ]);
   const nodeObj = state.nodes.find(n => n.node === nodeId);
@@ -571,25 +630,60 @@ async function loadNodeMetrics(nodeId){
   panel.innerHTML = html;
 }
 
-async function load(){
-  const onlyEmergency = state.filter !== 'all';
-  const params = new URLSearchParams({
-    only_emergency: String(onlyEmergency),
-    q: state.query,
-  });
-  const [st, nodesRaw, al, rd] = await Promise.all([
-    fetch('/api/status').then(r=>r.json()),
-    fetch('/api/nodes?'+params.toString()).then(r=>r.json()),
-    fetch('/api/alerts').then(r=>r.json()),
-    fetch('/api/readings').then(r=>r.json()),
-  ]);
+function renderZonesStats(net){
+  if(!net) return;
+  const sel = document.getElementById('stats-zone');
+  const prev = sel.value;
+  const opts = ['<option value="">Todas las zonas</option>'].concat(
+    (net.zones_available || []).map(z => `<option value="${esc(z)}"${z===prev?' selected':''}>${esc(z)}</option>`)
+  );
+  sel.innerHTML = opts.join('');
+  sel.value = prev;
+
+  document.getElementById('net-kpis').innerHTML =
+    `<div class='kpi'><div class='kpi-label'>Paquetes LoRa</div><div class='kpi-val'>${net.total_packets}</div></div>`+
+    `<div class='kpi ${net.unconfirmed_alerts?'alert':''}'><div class='kpi-label'>Alertas sin confirmar</div><div class='kpi-val'>${net.unconfirmed_alerts}</div></div>`+
+    `<div class='kpi'><div class='kpi-label'>Lecturas crudas</div><div class='kpi-val'>${net.readings_count}</div></div>`+
+    `<div class='kpi'><div class='kpi-label'>RSSI promedio</div><div class='kpi-val'>${net.avg_rssi_dbm !== null ? net.avg_rssi_dbm + ' dBm' : '—'}</div></div>`+
+    `<div class='kpi'><div class='kpi-label'>SNR promedio</div><div class='kpi-val'>${net.avg_snr_db !== null ? net.avg_snr_db + ' dB' : '—'}</div></div>`+
+    `<div class='kpi'><div class='kpi-label'>Duplicadas / Rechazos</div><div class='kpi-val'>${net.duplicate_frames} / ${net.invalid_frames}</div></div>`;
+
+  const grid = document.getElementById('zones-grid');
+  if(!net.zones || !net.zones.length){
+    grid.innerHTML = `<div class='empty'>Sin tráfico registrado para los filtros seleccionados.</div>`;
+    return;
+  }
+  grid.innerHTML = net.zones.map(z=>{
+    const cls = z.status==='EMERGENCY_WAITING' ? 'critical' : (z.status==='EMERGENCY_CONFIRMED' ? 'confirmed' : '');
+    const badge = z.status==='EMERGENCY_WAITING'
+      ? `<span class='badge crit'>EMERGENCIA (${z.unconfirmed_alerts})</span>`
+      : (z.status==='EMERGENCY_CONFIRMED'
+          ? `<span class='badge conf'>CONFIRMADA</span>`
+          : `<span class='badge norm'>NORMAL</span>`);
+    const nodeBtns = z.nodes.map(n=>
+      `<button class='sim-btn' onclick='openNodeFromZone(${n.node})'>${esc(n.node_code)} · ${esc(n.event)}</button>`
+    ).join('');
+    return `<section class='card ${cls}'>
+      <div class='card-top'><div class='node-title'>${esc(z.zone)}</div>${badge}</div>
+      <div class='meta' style='margin-top:6px'>Nodos: ${z.nodes_count} · Paquetes: ${z.packets_count} · RSSI medio: ${z.avg_rssi_dbm ?? '—'} dBm · SNR medio: ${z.avg_snr_db ?? '—'} dB</div>
+      <div class='zone-nodes'>${nodeBtns}</div>
+    </section>`;
+  }).join('');
+}
+
+function applySnapshot(st, nodesRaw, al, rd, net, isOfflineCache){
+  const liveEl = document.getElementById('live-indicator');
+  const liveTxt = document.getElementById('live-text');
+  liveEl.classList.toggle('offline', Boolean(isOfflineCache));
+  liveTxt.textContent = isOfflineCache ? 'MODO CACHÉ OFFLINE' : 'RADIO ACTIVA';
+
   state.radioMode = st.radio_mode || 'udp';
   const nodes = state.filter==='waiting'
     ? nodesRaw.filter(n=>n.status==='EMERGENCY_WAITING')
     : nodesRaw;
   state.nodes = nodes;
 
-  document.getElementById('mode').textContent = `Modo radio: ${state.radioMode.toUpperCase()} · Cifrado + HMAC (46B) · Radar RSSI/SNR`;
+  document.getElementById('mode').textContent = `Modo radio: ${state.radioMode.toUpperCase()} · Cifrado + HMAC (46B) · Proximidad RSSI/SNR`;
   document.getElementById('stats').innerHTML =
     `<span class="pill ${st.emergency_nodes?'alert':''}">Nodos en emergencia: <b>${st.emergency_nodes ?? 0}</b></span>`+
     `<span class="pill ${st.unconfirmed_nodes?'alert':''}">Sin confirmar: <b>${st.unconfirmed_nodes ?? 0}</b></span>`+
@@ -600,10 +694,7 @@ async function load(){
   renderAlertsAbove(nodes);
   renderRadar(nodes);
   renderProximityControls(nodes);
-  if(state.openedNode){
-    renderNodeDetailSummary();
-    await loadNodeMetrics(state.openedNode);
-  }
+  renderZonesStats(net);
 
   document.getElementById('alerts').innerHTML = al.length ? al.map(x=>
     `<section class="card ${x.human_status==='WAITING'?'critical':''}">
@@ -618,6 +709,40 @@ async function load(){
       <div class="meta">${esc(x.received_at)} · NODE-${x.node} (${esc(x.zone)}) · ${esc(x.sensor)} · ${esc(x.metric_label || '')} · seq=${x.sequence}</div>
       <div>Dato crudo: <b>${x.value_real ?? x.value_scaled} ${esc(x.unit || '')}</b> · RSSI=${x.rssi_dbm ?? 'N/A'} dBm · batería=${x.battery_mv} mV</div>
     </section>`).join('') : '<div class="empty">Sin lecturas crudas recibidas todavía.</div>';
+}
+
+async function load(){
+  const onlyEmergency = state.filter !== 'all';
+  const params = new URLSearchParams({
+    only_emergency: String(onlyEmergency),
+    q: state.query,
+  });
+  const statsParams = new URLSearchParams();
+  if(state.statsZone) statsParams.set('zone', state.statsZone);
+  if(state.statsMinutes) statsParams.set('minutes', state.statsMinutes);
+
+  try {
+    const [st, nodesRaw, al, rd, net] = await Promise.all([
+      fetch('/api/status').then(r=>r.json()),
+      fetch('/api/nodes?'+params.toString()).then(r=>r.json()),
+      fetch('/api/alerts').then(r=>r.json()),
+      fetch('/api/readings').then(r=>r.json()),
+      fetch('/api/stats?'+statsParams.toString()).then(r=>r.json()),
+    ]);
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({st, nodesRaw, al, rd, net, savedAt: Date.now()}));
+    } catch (_) {}
+    applySnapshot(st, nodesRaw, al, rd, net, false);
+    if(state.openedNode){
+      renderNodeDetailSummary();
+      await loadNodeMetrics(state.openedNode);
+    }
+  } catch (_) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if(cached) applySnapshot(cached.st, cached.nodesRaw, cached.al, cached.rd, cached.net, true);
+    } catch (_) {}
+  }
 }
 
 load();
@@ -663,11 +788,22 @@ def create_app() -> FastAPI:
     ) -> list[dict[str, Any]]:
         return app.state.service.radar_nodes(only_emergency=only_emergency, query=q)
 
+    @app.get("/api/stats")
+    def stats(
+        zone: str = Query(default=""),
+        minutes: int | None = Query(default=None, ge=1, le=10080),
+    ) -> dict[str, Any]:
+        return app.state.service.network_stats(zone=zone, minutes=minutes)
+
     @app.get("/api/nodes/{node}/metrics")
-    def node_metrics(node: int, limit: int = Query(default=300, ge=10, le=1000)) -> dict[str, Any]:
+    def node_metrics(
+        node: int,
+        limit: int = Query(default=300, ge=10, le=1000),
+        minutes: int | None = Query(default=None, ge=1, le=10080),
+    ) -> dict[str, Any]:
         if node < 1:
             raise HTTPException(status_code=400, detail="Invalid node id")
-        return app.state.service.node_metrics(node, limit=limit)
+        return app.state.service.node_metrics(node, limit=limit, minutes=minutes)
 
     @app.get("/api/nodes/{node}/map")
     def node_map(node: int) -> dict[str, Any]:
