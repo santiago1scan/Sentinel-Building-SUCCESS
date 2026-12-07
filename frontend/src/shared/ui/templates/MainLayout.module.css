@@ -1,9 +1,13 @@
 /* Estructura principal. El ancho de la barra lateral se define aquí y lo usa Sidebar. */
 
 .appContainer {
-  --sidebar-width: 235px;
+  --sidebar-width: 242px;
   display: flex;
   min-height: 100vh;
+  background:
+    radial-gradient(circle at 86% 4%, rgba(37, 99, 235, 0.14), transparent 36%),
+    radial-gradient(circle at 18% 92%, rgba(200, 255, 0, 0.05), transparent 32%),
+    var(--bg);
 }
 
 .mainContent {
@@ -12,7 +16,7 @@
   width: calc(100% - var(--sidebar-width));
   height: 100vh;
   margin-left: var(--sidebar-width);
-  padding: 26px;
+  padding: 24px clamp(18px, 2.6vw, 34px);
 }
 
 /* Ocupa el alto que deja el encabezado: las páginas que llenan la pantalla pueden usar flex: 1. */

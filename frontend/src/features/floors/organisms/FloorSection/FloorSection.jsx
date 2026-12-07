@@ -88,23 +88,24 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
 
       <div className={styles.contentCol}>
         <header className={styles.header}>
-          <h2 className={styles.title}>
-            {hasMedia ? (
-              <Link to={`/panel/floors/${floor.floor_id}`} style={{ color: "inherit", textDecoration: "none" }}>
-                {title}
-              </Link>
-            ) : (
-              title
-            )}
-          </h2>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            {levelText && levelText !== title && <span className={styles.level}>{levelText}</span>}
-            {hasMedia && (
-              <Link to={`/panel/floors/${floor.floor_id}`} className={styles.level}>
-                Ver detalle →
-              </Link>
-            )}
+          <div className={styles.titleRow}>
+            <h2 className={styles.title}>
+              {hasMedia ? (
+                <Link to={`/panel/floors/${floor.floor_id}`} className={styles.titleLink}>
+                  {title}
+                </Link>
+              ) : (
+                title
+              )}
+            </h2>
+            {levelText && levelText !== title && <span className={styles.levelBadge}>{levelText}</span>}
           </div>
+
+          {hasMedia && (
+            <Link to={`/panel/floors/${floor.floor_id}`} className={styles.detailPill}>
+              Abrir piso →
+            </Link>
+          )}
         </header>
 
         {zones.length === 0 ? (

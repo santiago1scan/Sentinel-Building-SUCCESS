@@ -53,30 +53,38 @@ function AdminStatsOverview() {
       </div>
 
       <div className={styles.kpiStrip}>
-        <KpiMetric
-          value={loading ? "—" : String(buildingsCount)}
-          label="Edificios monitoreados"
-          sublabel="Planos HD y zonas"
-          tone="cobalt"
-        />
-        <KpiMetric
-          value={loading ? "—" : String(nodesCount)}
-          label="Nodos registrados"
-          sublabel={`${healthyNodes} operando normal`}
-          tone="lime"
-        />
-        <KpiMetric
-          value={String(unhandledAlertsCount)}
-          label="Alertas sin atender"
-          sublabel={affectedNodesCount > 0 ? `${affectedNodesCount} nodo(s) afectados` : "Sin emergencias activas"}
-          tone={unhandledAlertsCount > 0 ? "alert" : "default"}
-        />
-        <KpiMetric
-          value={streamOnline ? "ACTIVO" : "OFF"}
-          label="Canal de telemetría"
-          sublabel="REST · MQTT TLS · LoRa"
-          tone={streamOnline ? "lime" : "alert"}
-        />
+        <Link to="/edificios" className={styles.kpiCell}>
+          <KpiMetric
+            value={loading ? "—" : String(buildingsCount)}
+            label="Edificios monitoreados"
+            sublabel="Planos HD y zonas"
+            tone="cobalt"
+          />
+        </Link>
+        <Link to="/nodos" className={styles.kpiCell}>
+          <KpiMetric
+            value={loading ? "—" : String(nodesCount)}
+            label="Nodos registrados"
+            sublabel={`${healthyNodes} operando normal`}
+            tone="lime"
+          />
+        </Link>
+        <Link to="/eventos" className={styles.kpiCell}>
+          <KpiMetric
+            value={String(unhandledAlertsCount)}
+            label="Alertas sin atender"
+            sublabel={affectedNodesCount > 0 ? `${affectedNodesCount} nodo(s) afectados` : "Sin emergencias activas"}
+            tone={unhandledAlertsCount > 0 ? "alert" : "default"}
+          />
+        </Link>
+        <Link to="/historial" className={styles.kpiCell}>
+          <KpiMetric
+            value={streamOnline ? "ACTIVO" : "OFF"}
+            label="Canal de monitoreo"
+            sublabel="REST · MQTT TLS · LoRa"
+            tone={streamOnline ? "lime" : "alert"}
+          />
+        </Link>
       </div>
 
       <div className={styles.cardsGrid}>

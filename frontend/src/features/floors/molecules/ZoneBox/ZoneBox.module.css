@@ -1,13 +1,18 @@
 .zone {
   display: grid;
   align-content: start;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-2);
+  border-radius: 14px;
+  background: var(--midnight-950);
   color: var(--text);
   min-width: 0;
+  transition: border-color 0.16s ease;
+}
+
+.zone:hover {
+  border-color: var(--cobalt-border);
 }
 
 .head {
@@ -20,35 +25,39 @@
 
 .name {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .id {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 
 .markBtn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.32rem 0.65rem;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--accent-text);
+  padding: 0.34rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
   text-decoration: none;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.76rem;
+  font-weight: 700;
   white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .markBtn:hover {
-  border-color: var(--accent-text);
-  background: var(--surface-2);
+  border-color: var(--acid-lime);
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
 }
 
 .nodes {
@@ -61,17 +70,21 @@
 
 .empty {
   margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text-muted);
-  font-style: italic;
+  font-size: 0.82rem;
 }
 
 .nodeLink {
   display: block;
   color: inherit;
   text-decoration: none;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .nodeLink:hover > * {
-  border-color: var(--accent-text);
+  border-color: var(--acid-lime-border);
+  transform: translateY(-1px);
 }

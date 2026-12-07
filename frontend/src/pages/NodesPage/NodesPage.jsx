@@ -4,6 +4,7 @@ import { alertsService } from "../../shared/services/alertsService";
 import { sensorsService, sensorTypesService } from "../../shared/services/readingsService";
 import { buildCatalog, groupAlerts } from "../../features/nodes/alertGroups";
 import { useAlertStream } from "../../features/nodes/hooks/useAlertStream";
+import EyebrowLabel from "../../shared/ui/atoms/badges/EyebrowLabel";
 import TextInput from "../../shared/ui/atoms/inputs/TextInput";
 import SelectInput from "../../shared/ui/atoms/selects/SelectInput";
 import NodeCard from "../../shared/ui/molecules/nodes/NodeCard";
@@ -166,7 +167,16 @@ function NodesPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <section className={styles.page} aria-labelledby="active-alerts-title">
+      <header className={styles.sectionHeader}>
+        <div>
+          <EyebrowLabel tone="cobalt">Monitoreo de alertas</EyebrowLabel>
+          <h2 id="active-alerts-title" className={styles.sectionTitle}>
+            Nodos con alertas abiertas
+          </h2>
+        </div>
+      </header>
+
       {streamDown && (
         <p role="status" className={styles.notice}>
           Sin actualizaciones en vivo. Reintentando la conexión…
@@ -174,13 +184,22 @@ function NodesPage() {
       )}
 
       <ul className={styles.summary} aria-label="Resumen por estado">
-        {ALERT_STATUSES.map((key) => (
-          <li key={key} className={styles.summaryItem} data-status={key}>
-            <span className={styles.summaryIcon} aria-hidden="true">{NODE_STATUS[key].icon}</span>
-            <span className={styles.summaryCount}>{counts[key]}</span>
-            <span>{NODE_STATUS[key].label}</span>
-          </li>
-        ))}
+        {ALERT_STATUSES.map((key) => {
+          const isSelected = statusFilter === key;
+          return (
+            <li
+              key={key}
+              className={styles.summaryItem}
+              data-status={key}
+              data-active={isSelected ? "true" : "false"}
+              onClick={() => setStatusFilter(isSelected ? "all" : key)}
+            >
+              <span className={styles.summaryIcon} aria-hidden="true">{NODE_STATUS[key].icon}</span>
+              <span className={styles.summaryCount}>{counts[key]}</span>
+              <span className={styles.summaryLabel}>{NODE_STATUS[key].label}</span>
+            </li>
+          );
+        })}
       </ul>
 
       <div className={styles.toolbar}>
@@ -228,7 +247,7 @@ function NodesPage() {
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 

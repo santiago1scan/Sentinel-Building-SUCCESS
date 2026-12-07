@@ -3,22 +3,28 @@
   justify-content: space-between;
   align-items: center;
   gap: 15px;
+  padding-bottom: 16px;
   margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
 }
 
 .title h1 {
-  margin: 0 0 6px;
-  font-size: 27px;
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .title p {
   margin: 0;
   color: var(--text-muted);
+  font-size: 0.88rem;
 }
 
 @media (max-width: 650px) {
   .title h1 {
-    font-size: 22px;
+    font-size: 1.25rem;
   }
 
   .header {

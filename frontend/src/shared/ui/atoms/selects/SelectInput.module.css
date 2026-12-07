@@ -6,17 +6,26 @@
 
 .label {
   color: var(--text-muted);
-  font-size: 13px;
-  font-weight: bold;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .select {
   width: 100%;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 10px;
+  background: var(--midnight-950);
   color: var(--text);
   font: inherit;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.select:focus {
+  border-color: var(--cobalt-bright);
+  box-shadow: 0 0 0 3px var(--cobalt-soft);
+  outline: none;
 }

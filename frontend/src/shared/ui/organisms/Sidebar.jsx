@@ -13,7 +13,15 @@ function Sidebar() {
   return (
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
-        <h2>⌂ Sentinel Building</h2>
+        <div className={styles.brandRow}>
+          <span className={styles.brandGrid} aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          <h2>Sentinel Building</h2>
+        </div>
         <span>Monitoreo y coordinación de emergencias</span>
       </div>
 

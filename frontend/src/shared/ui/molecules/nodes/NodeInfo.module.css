@@ -1,12 +1,14 @@
 .node {
   display: grid;
   gap: 8px;
-  padding: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-left: 3px solid var(--cobalt);
+  border-radius: 12px;
   background: var(--surface);
   color: var(--text);
   min-width: 0;
+  transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
 }
 
 .header {
@@ -18,7 +20,9 @@
 
 .name {
   margin: 0;
-  font-size: 15px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
@@ -30,26 +34,31 @@
 }
 
 .details dt {
-  font-size: 12px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--text-muted);
 }
 
 .details dd {
   margin: 2px 0 0;
-  font-weight: bold;
+  font-size: 0.82rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-/* Con alerta: el mismo color que el estado en la lista de nodos con alertas. */
+/* Con alerta: resalte semántico claro sin romper la armonía Midnight. */
 .node[data-status="alert"] {
-  border: 2px solid var(--status-alert);
+  border: 1px solid var(--status-alert);
+  border-left: 3px solid var(--status-alert);
   background: var(--status-alert-bg);
   color: var(--status-alert-text);
 }
 
 .node[data-status="warning"] {
-  border: 2px solid var(--status-warning);
+  border: 1px solid var(--status-warning);
+  border-left: 3px solid var(--status-warning);
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
 }

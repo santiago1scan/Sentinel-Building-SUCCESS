@@ -1,27 +1,29 @@
 .section {
   display: grid;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
 }
 
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
   flex-wrap: wrap;
 }
 
 .title {
   margin: 0;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  letter-spacing: -0.02em;
 }
 
-/* 3 columnas en escritorio; 2 en tabletas y 1 en teléfonos. */
+/* 3 columnas en escritorio; 2 en tabletas y 1 en teléfonos (galería editorial de estadisticas.png). */
 .grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -41,14 +43,19 @@
 
 .empty {
   margin: 0;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface);
   color: var(--text-muted);
 }
 
 .error {
   margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--status-alert);
   background: var(--status-alert-bg);
   color: var(--status-alert-text);
-  font-weight: bold;
+  font-weight: 600;
 }

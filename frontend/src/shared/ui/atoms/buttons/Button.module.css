@@ -3,17 +3,21 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 8px 14px;
+  min-height: 38px;
+  padding: 8px 16px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   font: inherit;
-  font-size: 14px;
-  font-weight: bold;
+  font-size: 13.5px;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 /* Enlace: sin caja, con el color de énfasis del tema. */
@@ -42,14 +46,17 @@
   background: var(--surface-2);
 }
 
-/* Principal: relleno de marca. */
+/* Principal: relleno Acid Lime o Cobalt de alta visibilidad. */
 .active {
-  background: var(--brand-accent);
-  color: var(--on-primary);
+  background: var(--acid-lime);
+  border-color: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
 }
 
 .active:hover {
-  filter: brightness(1.1);
+  background: var(--acid-lime-hover);
+  border-color: var(--acid-lime-hover);
 }
 
 /* Apagado: sin acción y sin reacción al cursor. */

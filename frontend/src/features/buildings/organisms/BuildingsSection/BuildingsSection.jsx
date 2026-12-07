@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { buildingsService } from "../../../../shared/services/buildingsService";
 import BuildingCard from "../../../../shared/ui/molecules/buildings/BuildingCard";
+import EyebrowLabel from "../../../../shared/ui/atoms/badges/EyebrowLabel";
 import Button from "../../../../shared/ui/atoms/buttons/Button";
 import { useNavigate } from "react-router";
 import styles from "./BuildingsSection.module.css";
@@ -28,7 +29,10 @@ function BuildingsSection() {
   return (
     <section className={styles.section} aria-labelledby="buildings-title">
       <header className={styles.header}>
-        <h2 id="buildings-title" className={styles.title}>Edificios</h2>
+        <div>
+          <EyebrowLabel>Infraestructura registrada</EyebrowLabel>
+          <h2 id="buildings-title" className={styles.title}>Edificios</h2>
+        </div>
         <Button variant="active" onClick={() => navigate("/panel/builders/create")}>
           Agregar edificio
         </Button>

@@ -3,20 +3,26 @@
  * --s (color fuerte), --s-bg (fondo) y --s-text (texto), todos desde tokens.css.
  */
 .card {
-  --s: var(--text-muted);
+  --s: var(--line-strong);
   --s-bg: var(--surface);
   --s-text: var(--text);
 
   display: grid;
   gap: 14px;
   align-content: start;
-  padding: 16px;
+  padding: 18px;
   min-width: 0;
-  border: 2px solid var(--s);
-  border-radius: 13px;
-  background: var(--s-bg);
+  border: 1px solid var(--s);
+  border-top: 3px solid var(--s);
+  border-radius: 16px;
+  background: linear-gradient(165deg, var(--s-bg) 0%, var(--midnight-900) 100%);
   color: var(--s-text);
   box-shadow: var(--shadow-card);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
 }
 
 .card[data-status="alert"] {
@@ -54,16 +60,22 @@
 
 .name {
   margin: 0;
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
   min-width: 0;
 }
 
 .details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 10px 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
   margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(5, 8, 17, 0.45);
 }
 
 .details div {
@@ -71,14 +83,17 @@
 }
 
 .details dt {
-  font-size: 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--s-text);
-  opacity: 0.85;
+  opacity: 0.72;
 }
 
 .details dd {
   margin: 2px 0 0;
-  font-weight: bold;
+  font-size: 0.85rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
