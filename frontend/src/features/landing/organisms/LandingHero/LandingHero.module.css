@@ -1,12 +1,14 @@
 .hero {
   position: relative;
-  min-height: min(94vh, 880px);
+  min-height: min(96vh, 900px);
+  padding-top: 84px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--midnight-950);
+  scroll-margin-top: 0;
 }
 
 .bgImage {

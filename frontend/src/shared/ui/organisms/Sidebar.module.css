@@ -1,7 +1,7 @@
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
-  width: var(--sidebar-width, 235px);
+  width: 242px;
   padding: 22px 14px;
   background: var(--midnight-950);
   border-right: 1px solid var(--line);
@@ -9,17 +9,53 @@
   display: flex;
   flex-direction: column;
   z-index: 10;
+  transition: transform 0.22s ease, opacity 0.2s ease;
+}
+
+.sidebar[data-collapsed="true"] {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .brand {
-  padding: 6px 10px 22px;
+  padding: 6px 8px 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.brandTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .brandRow {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.collapseBtn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.collapseBtn:hover {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--acid-lime);
 }
 
 .brandGrid {
@@ -104,11 +140,20 @@
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
+  display: grid;
+  gap: 12px;
+}
+
+.profileMeta {
+  min-width: 0;
 }
 
 .profile strong,
 .profile span {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile strong {
@@ -121,6 +166,34 @@
   margin-top: 3px;
   color: var(--text-muted);
   font-size: 11.5px;
+}
+
+.logoutBtn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--midnight-950);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.logoutBtn:hover:not(:disabled) {
+  border-color: var(--status-alert);
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+}
+
+.logoutBtn:disabled {
+  opacity: 0.65;
+  cursor: progress;
 }
 
 @media (max-width: 650px) {

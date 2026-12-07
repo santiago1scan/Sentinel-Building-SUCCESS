@@ -1,69 +1,95 @@
+/* Normal: chip compacto y discreto dentro de zonas de apoyo. */
 .node {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--cobalt);
-  border-radius: 12px;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(12, 19, 34, 0.45);
+  color: var(--text-muted);
+  min-width: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.node:hover {
   background: var(--surface);
   color: var(--text);
-  min-width: 0;
-  transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
 }
 
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
 }
 
 .name {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 0.92rem;
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.86;
   overflow-wrap: anywhere;
 }
 
 .details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   margin: 0;
 }
 
+.details > div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
 .details dt {
-  font-size: 10.5px;
+  font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
+  opacity: 0.72;
 }
 
 .details dd {
-  margin: 2px 0 0;
-  font-size: 0.82rem;
-  font-weight: 700;
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-/* Con alerta: resalte semántico claro sin romper la armonía Midnight. */
+/* Con alerta o revisión: recupera máximo contraste y prioridad visual. */
 .node[data-status="alert"] {
+  padding: 11px 12px;
   border: 1px solid var(--status-alert);
   border-left: 3px solid var(--status-alert);
-  background: var(--status-alert-bg);
+  background: rgba(5, 8, 17, 0.55);
   color: var(--status-alert-text);
 }
 
 .node[data-status="warning"] {
+  padding: 11px 12px;
   border: 1px solid var(--status-warning);
   border-left: 3px solid var(--status-warning);
-  background: var(--status-warning-bg);
+  background: rgba(5, 8, 17, 0.55);
   color: var(--status-warning-text);
 }
 
-.node[data-status] .details dt {
+.node[data-status] .name {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
   color: inherit;
-  opacity: 0.8;
+  opacity: 1;
+}
+
+.node[data-status] .details dt,
+.node[data-status] .details dd {
+  color: inherit;
+  opacity: 0.9;
 }

@@ -1,28 +1,66 @@
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--line);
+  background: rgba(5, 8, 17, 0.82);
+  backdrop-filter: blur(14px);
+}
+
+.inner {
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: 18px clamp(20px, 6vw, 80px);
-  border-bottom: 1px solid var(--on-primary-line);
+  padding: 16px clamp(16px, 3vw, 40px);
 }
 
 .brand {
-  color: var(--on-primary);
-  font-size: 18px;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   text-decoration: none;
+}
+
+.brandGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 6px);
+  gap: 3px;
+}
+
+.brandGrid span {
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--text);
+}
+
+.brandGrid span:last-child {
+  background: var(--acid-lime);
 }
 
 .button {
-  padding: 10px 16px;
-  border: 1px solid var(--on-primary-line);
-  border-radius: 9px;
-  color: var(--on-primary);
-  font-weight: bold;
+  padding: 9px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
   text-decoration: none;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 
 .button:hover {
-  background: var(--on-primary-line);
+  border-color: var(--acid-lime);
+  color: var(--acid-lime);
+  background: var(--cobalt-soft);
 }

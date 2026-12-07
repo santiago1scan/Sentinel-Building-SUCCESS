@@ -2,6 +2,7 @@
   width: min(1240px, 100%);
   margin: 0 auto;
   padding: clamp(56px, 8vw, 96px) clamp(16px, 3vw, 36px);
+  scroll-margin-top: 84px;
   display: grid;
   grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.15fr);
   gap: clamp(28px, 5vw, 64px);

@@ -1,3 +1,4 @@
+import LandingHeader from "../../features/landing/organisms/LandingHeader/LandingHeader";
 import LandingHero from "../../features/landing/organisms/LandingHero/LandingHero";
 import AboutOverviewSection from "../../features/landing/organisms/AboutOverviewSection/AboutOverviewSection";
 import ServicesSection from "../../features/landing/organisms/ServicesSection/ServicesSection";
@@ -12,6 +13,7 @@ import styles from "./HomePage.module.css";
 function HomePage() {
   return (
     <div className={styles.page}>
+      <LandingHeader />
       <LandingHero />
       <main>
         <AboutOverviewSection />

@@ -1,15 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { MdArrowForward } from "react-icons/md";
 import heroBuilding from "../../../../assets/sentinel-hero.jpg";
-import PillLink from "../../../../shared/ui/atoms/navigation/PillLink";
 import BuildingHotspotCard from "../../molecules/BuildingHotspotCard/BuildingHotspotCard";
-import { HERO_HOTSPOTS, HERO_NAV, HERO_PILLARS } from "../../landingData";
+import { HERO_HOTSPOTS, HERO_PILLARS } from "../../landingData";
 import styles from "./LandingHero.module.css";
 
 /**
  * Organismo Hero arquitectónico (inspirado en home.jpg) con paleta Midnight, Cobalto y Acid Lime.
- * Incluye barra superior en píldoras, tipografía gigante detrás de la estructura y pines interactivos.
+ * Incluye tipografía gigante detrás de la estructura y pines interactivos de sensores.
  */
 function LandingHero() {
   const [activeHotspot, setActiveHotspot] = useState(HERO_HOTSPOTS[0].id);
@@ -23,32 +20,6 @@ function LandingHero() {
         className={styles.bgImage}
       />
       <div className={styles.scrim} aria-hidden="true" />
-
-      <header className={styles.topbar}>
-        <Link to="/" className={styles.brand}>
-          <span className={styles.brandGrid} aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-          </span>
-          <span>Sentinel Building</span>
-        </Link>
-
-        <nav className={styles.pills} aria-label="Navegación principal">
-          {HERO_NAV.map((item, idx) => (
-            <PillLink key={item.href} href={item.href} active={idx === 0}>
-              {item.label}
-            </PillLink>
-          ))}
-        </nav>
-
-        <div className={styles.actions}>
-          <PillLink to="/login" variant="lime">
-            Iniciar sesión <MdArrowForward aria-hidden="true" />
-          </PillLink>
-        </div>
-      </header>
 
       <div className={styles.stage}>
         <div className={styles.metaRow}>

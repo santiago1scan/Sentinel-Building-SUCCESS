@@ -1,29 +1,41 @@
 .floor {
   display: grid;
-  gap: 22px;
+  gap: 24px;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 20px 22px;
+  padding: 22px 24px;
   border: 1px solid var(--line);
-  border-radius: 18px;
-  background: linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 96% 8%, rgba(37, 99, 235, 0.14), transparent 42%),
+    linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
   color: var(--text);
   box-shadow: var(--shadow-card);
-  transition: border-color 0.18s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .floor:hover {
   border-color: var(--cobalt-border);
 }
 
-/* Dos columnas: 32% plano del piso a la izquierda, 68% zonas y nodos a la derecha. */
+.floor[data-floor-status="alert"] {
+  border-color: var(--status-alert);
+  box-shadow: 0 12px 32px rgba(248, 113, 113, 0.16);
+}
+
+.floor[data-floor-status="warning"] {
+  border-color: var(--status-warning);
+  box-shadow: 0 12px 30px rgba(251, 191, 36, 0.12);
+}
+
+/* Dos columnas: plano destacado a la izquierda, ficha primordial del piso + zonas de apoyo a la derecha. */
 .floor[data-has-media="true"] {
-  grid-template-columns: minmax(230px, 3.2fr) 6.8fr;
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr);
   align-items: start;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 820px) {
   .floor[data-has-media="true"] {
     grid-template-columns: 1fr;
   }
@@ -37,42 +49,87 @@
 
 .dimensions {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--text-muted);
   text-align: center;
 }
 
 .contentCol {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
   min-width: 0;
-  min-height: 0;
 }
 
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  align-items: flex-start;
+  gap: 14px;
 }
 
-.titleRow {
+.titleBlock {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.metaLine {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+}
+
+.levelBadge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--cobalt-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.statusPill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--midnight-950);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.statusPill[data-status="normal"] {
+  border-color: var(--acid-lime-border);
+  color: var(--acid-lime);
+}
+
+.statusPill[data-status="alert"] {
+  border-color: var(--status-alert);
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+}
+
+.statusPill[data-status="warning"] {
+  border-color: var(--status-warning);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
 }
 
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  letter-spacing: -0.015em;
+  font-size: clamp(1.45rem, 2.3vw, 1.9rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
 
@@ -85,53 +142,117 @@
   color: var(--acid-lime);
 }
 
-.levelBadge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--cobalt-border);
-  background: var(--cobalt-soft);
-  color: var(--cobalt-bright);
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.detailPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border-radius: 999px;
+/* Botón circular de acción inspirado en las tarjetas de estadisticas.png. */
+.circleAction {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   border: 1px solid var(--line-strong);
   background: var(--midnight-950);
   color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
   text-decoration: none;
-  font-size: 0.78rem;
-  font-weight: 600;
-  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
 }
 
-.detailPill:hover {
+.circleAction:hover {
+  background: var(--acid-lime);
   border-color: var(--acid-lime);
-  color: var(--acid-lime);
-  background: var(--acid-lime-soft);
+  color: var(--on-acid-lime);
+  transform: translate(1px, -1px);
 }
 
-/* División en grilla por zonas: tarjetas equilibradas con mínimo 240px. */
+/* Franja de KPIs primordiales del piso (protagonista del card). */
+.floorMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(5, 8, 17, 0.55);
+}
+
+@media (max-width: 560px) {
+  .floorMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.metricItem {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metricItem dt {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.metricItem dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.metricLime {
+  color: var(--acid-lime) !important;
+}
+
+.metricItem dd[data-alert="alert"] {
+  color: var(--status-alert);
+}
+
+.metricItem dd[data-alert="warning"] {
+  color: var(--status-warning);
+}
+
+/* Bloque secundario de zonas: discreto cuando todo está normal, destacado solo si hay alerta. */
+.zonesSection {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.zonesLabel {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+.zonesSection[data-has-alert="true"] .zonesLabel {
+  color: var(--status-alert);
+  opacity: 1;
+}
+
 .zones {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   align-content: start;
-  gap: 14px;
+  gap: 10px;
   min-height: 0;
 }
 
 .empty {
   margin: 0;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px dashed var(--line);
   color: var(--text-muted);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
 }

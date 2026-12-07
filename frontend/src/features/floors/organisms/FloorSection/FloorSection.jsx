@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router";
+import { MdArrowOutward } from "react-icons/md";
 import { floorsService } from "../../services/floorsService";
 import { zonesService } from "../../../../shared/services/zonesService";
 import UploadImage from "../../../../shared/ui/molecules/UploadImage/UploadImage";
@@ -6,15 +7,43 @@ import FloorZonesOverlay from "../../molecules/FloorZonesOverlay/FloorZonesOverl
 import ZoneBox from "../../molecules/ZoneBox/ZoneBox";
 import styles from "./FloorSection.module.css";
 
+function getZoneSeverity(zoneNodes) {
+  if (zoneNodes.some((n) => n.alertStatus === "alert")) return "alert";
+  if (zoneNodes.some((n) => n.alertStatus === "warning")) return "warning";
+  return "none";
+}
+
+const SEVERITY_RANK = { alert: 0, warning: 1, none: 2 };
+
 /**
- * Un piso en dos columnas: 30% para el plano (.jpg HD <= 5 MB) mediante UploadImage
- * y 70% para el encabezado del piso, sus zonas y los nodos de cada zona.
+ * Tarjeta editorial de un piso (inspirada en estadisticas.png):
+ * La información del piso (plano, título, nivel, conteos y estado) es protagonista;
+ * las zonas se presentan como apoyo discreto salvo cuando tienen alertas activas.
  */
 function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFloorUpdated }) {
   const navigate = useNavigate();
   const hasMedia = floor?.floor_id != null;
   const markedZones = zones.filter((z) => Array.isArray(z.grid_cells) && z.grid_cells.length > 0);
   const hasMarkedZones = markedZones.length > 0;
+
+  const zoneEntries = zones
+    .map((zone) => {
+      const zoneNodes = nodesByZone[zone.zone_id] ?? [];
+      return { zone, nodes: zoneNodes, severity: getZoneSeverity(zoneNodes) };
+    })
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+
+  const totalNodes = zoneEntries.reduce((sum, entry) => sum + entry.nodes.length, 0);
+  const alertNodes = zoneEntries.reduce(
+    (sum, entry) => sum + entry.nodes.filter((n) => n.alertStatus === "alert").length,
+    0,
+  );
+  const warningNodes = zoneEntries.reduce(
+    (sum, entry) => sum + entry.nodes.filter((n) => n.alertStatus === "warning").length,
+    0,
+  );
+  const floorStatus = alertNodes > 0 ? "alert" : warningNodes > 0 ? "warning" : "normal";
+  const hasAnyAlert = floorStatus !== "normal";
 
   async function clearMarkedZones() {
     if (!hasMarkedZones) return [];
@@ -46,6 +75,7 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
     <section
       className={styles.floor}
       data-has-media={hasMedia ? "true" : "false"}
+      data-floor-status={floorStatus}
       aria-label={title}
     >
       {hasMedia && (
@@ -80,7 +110,7 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
           />
           {floor.floorplan_width && floor.floorplan_height && (
             <p className={styles.dimensions}>
-              {floor.floorplan_width}×{floor.floorplan_height} px
+              Plano HD · {floor.floorplan_width}×{floor.floorplan_height} px
             </p>
           )}
         </div>
@@ -88,7 +118,18 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
 
       <div className={styles.contentCol}>
         <header className={styles.header}>
-          <div className={styles.titleRow}>
+          <div className={styles.titleBlock}>
+            <div className={styles.metaLine}>
+              {levelText && <span className={styles.levelBadge}>{levelText}</span>}
+              <span className={styles.statusPill} data-status={floorStatus}>
+                {floorStatus === "alert"
+                  ? `${alertNodes} nodo(s) en alerta`
+                  : floorStatus === "warning"
+                    ? `${warningNodes} nodo(s) en revisión`
+                    : "Operación normal"}
+              </span>
+            </div>
+
             <h2 className={styles.title}>
               {hasMedia ? (
                 <Link to={`/panel/floors/${floor.floor_id}`} className={styles.titleLink}>
@@ -98,25 +139,65 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
                 title
               )}
             </h2>
-            {levelText && levelText !== title && <span className={styles.levelBadge}>{levelText}</span>}
           </div>
 
           {hasMedia && (
-            <Link to={`/panel/floors/${floor.floor_id}`} className={styles.detailPill}>
-              Abrir piso →
+            <Link
+              to={`/panel/floors/${floor.floor_id}`}
+              className={styles.circleAction}
+              aria-label={`Abrir detalle de ${title}`}
+              title={`Abrir ${title}`}
+            >
+              <MdArrowOutward aria-hidden="true" />
             </Link>
           )}
         </header>
 
-        {zones.length === 0 ? (
-          <p className={styles.empty}>Sin zonas</p>
-        ) : (
-          <div className={styles.zones}>
-            {zones.map((zone) => (
-              <ZoneBox key={zone.zone_id} zone={zone} nodes={nodesByZone[zone.zone_id] ?? []} />
-            ))}
+        <dl className={styles.floorMetrics} aria-label={`Resumen de ${title}`}>
+          <div className={styles.metricItem}>
+            <dt>Nodos</dt>
+            <dd className={styles.metricLime}>{totalNodes}</dd>
           </div>
-        )}
+          <div className={styles.metricItem}>
+            <dt>Zonas</dt>
+            <dd>{zones.length}</dd>
+          </div>
+          <div className={styles.metricItem}>
+            <dt>En plano</dt>
+            <dd>
+              {markedZones.length}/{zones.length}
+            </dd>
+          </div>
+          <div className={styles.metricItem}>
+            <dt>Incidentes</dt>
+            <dd data-alert={hasAnyAlert ? floorStatus : "none"}>
+              {alertNodes + warningNodes}
+            </dd>
+          </div>
+        </dl>
+
+        <div className={styles.zonesSection} data-has-alert={hasAnyAlert ? "true" : "false"}>
+          <p className={styles.zonesLabel}>
+            {hasAnyAlert
+              ? "Zonas con alerta prioritaria y cobertura del piso"
+              : `Zonas de apoyo (${zones.length})`}
+          </p>
+
+          {zones.length === 0 ? (
+            <p className={styles.empty}>Sin zonas configuradas en este piso.</p>
+          ) : (
+            <div className={styles.zones}>
+              {zoneEntries.map(({ zone, nodes, severity }) => (
+                <ZoneBox
+                  key={zone.zone_id}
+                  zone={zone}
+                  nodes={nodes}
+                  severity={severity}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

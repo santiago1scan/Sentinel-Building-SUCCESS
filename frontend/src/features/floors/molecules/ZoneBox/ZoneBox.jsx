@@ -3,18 +3,39 @@ import { MdGridOn } from "react-icons/md";
 import NodeInfo from "../../../../shared/ui/molecules/nodes/NodeInfo";
 import styles from "./ZoneBox.module.css";
 
-/** Una zona del piso: su nombre, botón para marcar/editar su cuadrícula y los nodos que están en ella. */
-function ZoneBox({ zone, nodes }) {
+/**
+ * Una zona del piso: información de apoyo discreta cuando opera normal;
+ * se destaca visualmente solo cuando algún nodo de la zona presenta alerta o revisión.
+ */
+function ZoneBox({ zone, nodes, severity }) {
   const markedCount = zone.grid_cells?.length ?? 0;
+  const resolvedSeverity =
+    severity ??
+    (nodes.some((n) => n.alertStatus === "alert")
+      ? "alert"
+      : nodes.some((n) => n.alertStatus === "warning")
+        ? "warning"
+        : "none");
 
   return (
-    <section className={styles.zone} aria-label={`Zona ${zone.name}`}>
+    <section
+      className={styles.zone}
+      data-alert={resolvedSeverity}
+      aria-label={`Zona ${zone.name}`}
+    >
       <div className={styles.head}>
-        <div>
-          <h3 className={styles.name}>{zone.name}</h3>
+        <div className={styles.meta}>
+          <div className={styles.titleRow}>
+            <h3 className={styles.name}>{zone.name}</h3>
+            {resolvedSeverity !== "none" && (
+              <span className={styles.alertTag} data-alert={resolvedSeverity}>
+                {resolvedSeverity === "alert" ? "Alerta en zona" : "Revisión"}
+              </span>
+            )}
+          </div>
           <p className={styles.id}>
-            ID: {zone.zone_id}
-            {markedCount > 0 ? ` · ${markedCount} celdas` : ""}
+            ID {zone.zone_id}
+            {markedCount > 0 ? ` · ${markedCount} celdas` : " · sin marcar"}
           </p>
         </div>
 

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("../../features/login/services/authService", () => ({
-  authService: { signInWithGoogle: vi.fn() },
+  authService: { signInWithGoogle: vi.fn(), onSessionChange: vi.fn() },
 }));
 
 import { authService } from "../../features/login/services/authService";
@@ -27,6 +27,10 @@ function renderLogin(initialEntry = "/login") {
 describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authService.onSessionChange.mockImplementation((cb) => {
+      cb(null);
+      return () => {};
+    });
   });
 
   afterEach(() => {
@@ -116,5 +120,17 @@ describe("LoginPage", () => {
       "No pudimos iniciar sesión. Intenta de nuevo.",
     );
     expect(screen.getByRole("button", { name: BUTTON }).disabled).toBe(false);
+  });
+
+  it("si el usuario ya está autenticado redirige automáticamente al panel sin pedir login", async () => {
+    authService.onSessionChange.mockImplementation((cb) => {
+      cb({ email: "admin@sentinel.local" });
+      return () => {};
+    });
+
+    renderLogin("/login");
+
+    expect(await screen.findByText("Panel de prueba")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: BUTTON })).toBeNull();
   });
 });
