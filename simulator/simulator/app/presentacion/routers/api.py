@@ -79,7 +79,10 @@ async def iniciar_escenario(request: Request,
 async def detener_escenario(request: Request,
                             controlador: ControladorSimulacion = Depends(get_controlador)):
     try:
-        await leer_json(request)
+        cuerpo = await leer_json(request)
     except ValueError as exc:
         return error_400(exc)
-    return responder(controlador.detener_escenario())
+    nombre = cuerpo.get("scenario")
+    if nombre is not None and not isinstance(nombre, str):
+        return error_400(ValueError("'scenario' must be a string."))
+    return responder(controlador.detener_escenario(nombre))

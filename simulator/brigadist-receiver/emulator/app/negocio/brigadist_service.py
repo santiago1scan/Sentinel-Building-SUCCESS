@@ -6,7 +6,9 @@ message_uid y (node, sequence), persiste en SQLite local y responde RADIO_ACK / 
 
 from __future__ import annotations
 
+import random
 import threading
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +19,12 @@ from app.core.lora_protocol import (
     RADIO_ACK,
     READING,
     SENSOR_NAMES,
+    SENSORS,
     acknowledgment,
     decode,
     encode,
+    resolve_metric_meta,
+    unscale_metric_value,
 )
 from app.core.time_utils import utc_now
 from app.datos.canales.lora_channel import LoRaReceiverChannel
@@ -28,6 +33,48 @@ from app.datos.repositorios.local_history import LocalHistory
 from app.datos.repositorios.sqlite_repo import BrigadistSqliteRepo
 
 ZONE_BY_NODE = {1: "ZONE-F1", 2: "ZONE-F2", 3: "ZONE-F3"}
+_DEFAULT_RSSI_BY_NODE = {1: -74.0, 2: -92.0, 3: -108.0}
+_SIGNAL_WINDOW = 5
+_TREND_THRESHOLD_DB = 2.0
+
+PROXIMITY_BANDS = (
+    ("MUY_CERCA", "Muy cerca", 1),
+    ("CERCA", "Cerca", 2),
+    ("MEDIO", "Media", 3),
+    ("LEJOS", "Lejos", 4),
+)
+
+
+def classify_proximity(rssi_dbm: float | None, snr_db: float | None) -> tuple[str, str, int]:
+    """Clasifica la proximidad relativa en anillos a partir de RSSI (dBm) y SNR (dB)."""
+    if rssi_dbm is None:
+        return ("MEDIO", "Media", 3)
+    if snr_db is not None and snr_db < 0.0:
+        return ("LEJOS", "Lejos", 4)
+    if rssi_dbm > -65.0:
+        return ("MUY_CERCA", "Muy cerca", 1)
+    if rssi_dbm >= -85.0:
+        return ("CERCA", "Cerca", 2)
+    if rssi_dbm >= -105.0:
+        return ("MEDIO", "Media", 3)
+    return ("LEJOS", "Lejos", 4)
+
+
+def compute_signal_trend(samples: list[float]) -> tuple[float | None, str, str]:
+    """Calcula RSSI suavizado (promedio móvil) y tendencia (acercándose / alejándose)."""
+    if not samples:
+        return None, "STABLE", "Estable"
+    recent = samples[-_SIGNAL_WINDOW:]
+    smoothed = round(sum(recent) / len(recent), 1)
+    if len(recent) < 2:
+        return smoothed, "STABLE", "Estable"
+    prev_avg = sum(recent[:-1]) / len(recent[:-1])
+    delta = recent[-1] - prev_avg
+    if delta >= _TREND_THRESHOLD_DB:
+        return smoothed, "APPROACHING", "Acercándose"
+    if delta <= -_TREND_THRESHOLD_DB:
+        return smoothed, "RECEDING", "Alejándose"
+    return smoothed, "STABLE", "Estable"
 
 
 class BrigadistService:
@@ -54,6 +101,8 @@ class BrigadistService:
         self.readings: dict[str, dict[str, Any]] = {}
         self.sources: dict[str, tuple[str, int]] = {}
         self.frames: dict[str, Any] = {}
+        self._signal_history: dict[int, deque[float]] = {}
+        self._simulated_signals: dict[int, tuple[float, float]] = {}
         self.lock = threading.RLock()
         self.invalid_frames = 0
         self.duplicate_frames = 0
@@ -65,7 +114,61 @@ class BrigadistService:
         else:
             raise ValueError(f"BRIGADIST_RADIO_MODE no soportado: {radio_mode}")
 
-    def _receive(self, packet: bytes, source: tuple[str, int]) -> bytes | None:
+    def _resolve_signal(
+        self,
+        node: int,
+        rssi_dbm: float | None,
+        snr_db: float | None,
+    ) -> tuple[float, float]:
+        if rssi_dbm is not None:
+            resolved_snr = snr_db if snr_db is not None else round(max(-10.0, min(12.0, (rssi_dbm + 115.0) * 0.25)), 1)
+            return round(float(rssi_dbm), 1), round(float(resolved_snr), 1)
+        if node in self._simulated_signals:
+            base_rssi, base_snr = self._simulated_signals[node]
+            return round(base_rssi, 1), round(base_snr, 1)
+        base_rssi = _DEFAULT_RSSI_BY_NODE.get(node, -88.0)
+        sim_rssi = round(base_rssi + random.uniform(-2.0, 2.0), 1)
+        sim_snr = round(max(-6.0, min(11.0, (sim_rssi + 112.0) * 0.22 + random.uniform(-0.8, 0.8))), 1)
+        return sim_rssi, sim_snr
+
+    def set_simulated_signal(
+        self,
+        node: int,
+        rssi_dbm: float,
+        snr_db: float | None = None,
+    ) -> dict[str, Any]:
+        """Ajusta la señal simulada (RSSI/SNR) de un nodo en modo emulador para probar el radar."""
+        clamped_rssi = round(max(-130.0, min(-30.0, float(rssi_dbm))), 1)
+        if snr_db is None:
+            resolved_snr = round(max(-10.0, min(12.0, (clamped_rssi + 112.0) * 0.22)), 1)
+        else:
+            resolved_snr = round(max(-20.0, min(20.0, float(snr_db))), 1)
+        with self.lock:
+            self._simulated_signals[node] = (clamped_rssi, resolved_snr)
+            hist = self._signal_history.setdefault(node, deque(maxlen=_SIGNAL_WINDOW))
+            hist.append(clamped_rssi)
+            smoothed, trend, trend_label = compute_signal_trend(list(hist))
+            band, label, ring = classify_proximity(smoothed, resolved_snr)
+        return {
+            "node": node,
+            "rssi_dbm": clamped_rssi,
+            "rssi_smoothed_dbm": smoothed,
+            "snr_db": resolved_snr,
+            "proximity_band": band,
+            "proximity_label": label,
+            "proximity_ring": ring,
+            "trend": trend,
+            "trend_label": trend_label,
+        }
+
+    def _receive(
+        self,
+        packet: bytes,
+        source: tuple[str, int],
+        *,
+        rssi_dbm: float | None = None,
+        snr_db: float | None = None,
+    ) -> bytes | None:
         try:
             frame = decode(packet, self.key)
         except ValueError as exc:
@@ -76,6 +179,15 @@ class BrigadistService:
 
         if frame.frame_type not in (ALERT, READING):
             return None
+
+        with self.lock:
+            resolved_rssi, resolved_snr = self._resolve_signal(frame.node, rssi_dbm, snr_db)
+            hist = self._signal_history.setdefault(frame.node, deque(maxlen=_SIGNAL_WINDOW))
+            hist.append(resolved_rssi)
+
+        metric_id, metric_meta = resolve_metric_meta(frame.sensor, frame.metric)
+        value_real = unscale_metric_value(frame.sensor, metric_id, frame.value_scaled)
+        threshold_real = unscale_metric_value(frame.sensor, metric_id, frame.threshold_scaled)
 
         kind_label = "ALERT" if frame.frame_type == ALERT else "READING"
         record = {
@@ -94,6 +206,14 @@ class BrigadistService:
             "radio_status": "RADIO_RECEIVED",
             "human_status": "WAITING" if frame.frame_type == ALERT else "N/A",
             "acknowledged_at": None,
+            "rssi_dbm": resolved_rssi,
+            "snr_db": resolved_snr,
+            "metric_id": metric_id,
+            "metric_key": metric_meta["key"],
+            "metric_label": metric_meta["label"],
+            "unit": metric_meta["unit"],
+            "value_real": value_real,
+            "threshold_real": threshold_real,
         }
 
         with self.lock:
@@ -115,16 +235,212 @@ class BrigadistService:
 
     def acknowledge(self, uid: str) -> bool:
         with self.lock:
-            if uid not in self.alerts:
-                return False
             now = utc_now()
-            self.alerts[uid]["human_status"] = "HUMAN_ACKNOWLEDGED"
-            self.alerts[uid]["acknowledged_at"] = now
-            self.repo.mark_human_ack(uid, now)
-            packet = encode(acknowledgment(self.frames[uid], HUMAN_ACK), self.key)
-            self.channel.send(packet, self.sources[uid])
+            updated = self.repo.mark_human_ack(uid, now)
+            if not updated and uid not in self.alerts:
+                return False
+            if uid in self.alerts:
+                self.alerts[uid]["human_status"] = "HUMAN_ACKNOWLEDGED"
+                self.alerts[uid]["acknowledged_at"] = now
+            if uid in self.frames and uid in self.sources:
+                packet = encode(acknowledgment(self.frames[uid], HUMAN_ACK), self.key)
+                self.channel.send(packet, self.sources[uid])
             self._persist()
             return True
+
+    def radar_nodes(self, *, only_emergency: bool = True, query: str = "") -> list[dict[str, Any]]:
+        """Agrupa paquetes por nodo para la vista tipo radar con proximidad RSSI/SNR y tendencia."""
+        packets = self.repo.list_recent_packets(limit=500)
+        by_node: dict[int, list[dict[str, Any]]] = {}
+        for pkt in packets:
+            by_node.setdefault(int(pkt["node"]), []).append(pkt)
+
+        needle = query.strip().lower()
+        nodes: list[dict[str, Any]] = []
+        with self.lock:
+            for node_id, node_pkts in by_node.items():
+                # node_pkts viene ordenado del más reciente al más antiguo.
+                latest = node_pkts[0]
+                alerts = [p for p in node_pkts if p["frame_type"] == "ALERT"]
+                waiting_alerts = [p for p in alerts if p["human_status"] == "WAITING"]
+                latest_alert = alerts[0] if alerts else None
+
+                in_emergency = bool(alerts)
+                if waiting_alerts:
+                    node_status = "EMERGENCY_WAITING"
+                    priority_rank = 0
+                elif in_emergency:
+                    node_status = "EMERGENCY_CONFIRMED"
+                    priority_rank = 1
+                else:
+                    node_status = "NORMAL"
+                    priority_rank = 2
+
+                # Señal: prioriza historial en memoria (incluye simulaciones activas) o paquetes en SQLite.
+                mem_samples = list(self._signal_history.get(node_id, ()))
+                db_samples = [
+                    float(p["rssi_dbm"])
+                    for p in reversed(node_pkts[:_SIGNAL_WINDOW])
+                    if p.get("rssi_dbm") is not None
+                ]
+                samples = mem_samples if mem_samples else db_samples
+                latest_rssi = samples[-1] if samples else latest.get("rssi_dbm")
+                sim_override = self._simulated_signals.get(node_id)
+                latest_snr = (
+                    sim_override[1]
+                    if sim_override is not None
+                    else latest.get("snr_db")
+                )
+
+                smoothed_rssi, trend, trend_label = compute_signal_trend(samples)
+                band, band_label, ring = classify_proximity(smoothed_rssi, latest_snr)
+
+                active_ref = latest_alert or latest
+                item = {
+                    "node": node_id,
+                    "node_code": f"NODE-{node_id}",
+                    "zone": latest["zone"],
+                    "status": node_status,
+                    "in_emergency": in_emergency,
+                    "unconfirmed_alerts": len(waiting_alerts),
+                    "total_alerts": len(alerts),
+                    "active_alert_uid": (
+                        waiting_alerts[0]["message_uid"]
+                        if waiting_alerts
+                        else (latest_alert["message_uid"] if latest_alert else None)
+                    ),
+                    "human_status": (
+                        waiting_alerts[0]["human_status"]
+                        if waiting_alerts
+                        else (latest_alert["human_status"] if latest_alert else "N/A")
+                    ),
+                    "event": active_ref["event"],
+                    "sensor": active_ref["sensor"],
+                    "value_scaled": active_ref["value_scaled"],
+                    "threshold_scaled": active_ref["threshold_scaled"],
+                    "battery_mv": latest["battery_mv"],
+                    "last_seen_at": latest["received_at"],
+                    "sequence": latest["sequence"],
+                    "rssi_dbm": latest_rssi,
+                    "rssi_smoothed_dbm": smoothed_rssi,
+                    "snr_db": latest_snr,
+                    "proximity_band": band,
+                    "proximity_label": band_label,
+                    "proximity_ring": ring,
+                    "trend": trend,
+                    "trend_label": trend_label,
+                    "_priority_rank": priority_rank,
+                }
+
+                if only_emergency and not in_emergency:
+                    continue
+                if needle:
+                    haystack = " ".join(
+                        str(item[k])
+                        for k in ("node_code", "zone", "event", "sensor", "proximity_label", "status")
+                    ).lower()
+                    if needle not in haystack:
+                        continue
+                nodes.append(item)
+
+        nodes.sort(
+            key=lambda n: (
+                n["_priority_rank"],
+                -(n["rssi_smoothed_dbm"] if n["rssi_smoothed_dbm"] is not None else -999.0),
+                n["node"],
+            )
+        )
+        for n in nodes:
+            n.pop("_priority_rank", None)
+        return nodes
+
+    def node_metrics(self, node: int, limit: int = 300) -> dict[str, Any]:
+        """Agrupa datos crudos de un nodo por sensor y por métrica (como SensorMetrics del frontend)."""
+        packets = self.repo.list_node_packets(node, limit=limit)
+        sensors_map: dict[str, dict[str, dict[str, Any]]] = {}
+        rssi_series: list[dict[str, Any]] = []
+
+        for pkt in packets:
+            sensor_name = pkt["sensor"]
+            sensor_id = SENSORS.get(sensor_name, 1)
+            raw_mid = int(pkt.get("metric_id") or 0)
+            metric_id, meta = resolve_metric_meta(sensor_id, raw_mid)
+            metric_key = pkt.get("metric_key") or meta["key"]
+            metric_label = pkt.get("metric_label") or meta["label"]
+            unit = pkt.get("unit") or meta["unit"]
+            val_real = (
+                float(pkt["value_real"])
+                if pkt.get("value_real") is not None
+                else unscale_metric_value(sensor_id, metric_id, int(pkt["value_scaled"]))
+            )
+            thr_real = (
+                float(pkt["threshold_real"])
+                if pkt.get("threshold_real") is not None
+                else unscale_metric_value(sensor_id, metric_id, int(pkt["threshold_scaled"]))
+            )
+            is_alert = pkt["frame_type"] == "ALERT"
+
+            by_metric = sensors_map.setdefault(sensor_name, {})
+            if metric_key not in by_metric:
+                by_metric[metric_key] = {
+                    "metric_id": metric_id,
+                    "metric_key": metric_key,
+                    "metric_label": metric_label,
+                    "unit": unit,
+                    "threshold": thr_real,
+                    "alert_below": bool(meta["alert_below"]),
+                    "in_alert": False,
+                    "latest_value": val_real,
+                    "latest_at": pkt["received_at"],
+                    "points": [],
+                }
+            entry = by_metric[metric_key]
+            entry["latest_value"] = val_real
+            entry["latest_at"] = pkt["received_at"]
+            entry["threshold"] = thr_real
+            if is_alert and pkt.get("human_status") == "WAITING":
+                entry["in_alert"] = True
+            entry["points"].append(
+                {
+                    "t": pkt["received_at"],
+                    "v": val_real,
+                    "is_alert": is_alert,
+                    "seq": pkt["sequence"],
+                }
+            )
+
+            if pkt.get("rssi_dbm") is not None:
+                rssi_series.append(
+                    {
+                        "t": pkt["received_at"],
+                        "rssi_dbm": float(pkt["rssi_dbm"]),
+                        "snr_db": float(pkt["snr_db"]) if pkt.get("snr_db") is not None else None,
+                    }
+                )
+
+        sensors_list: list[dict[str, Any]] = []
+        for sensor_name, metrics_dict in sensors_map.items():
+            metrics_list = sorted(
+                metrics_dict.values(),
+                key=lambda m: (0 if m["in_alert"] else 1, m["metric_id"]),
+            )
+            has_alert = any(m["in_alert"] for m in metrics_list)
+            sensors_list.append(
+                {
+                    "sensor": sensor_name,
+                    "has_alert": has_alert,
+                    "metrics": metrics_list,
+                }
+            )
+        sensors_list.sort(key=lambda s: (0 if s["has_alert"] else 1, SENSORS.get(s["sensor"], 99)))
+
+        return {
+            "node": node,
+            "node_code": f"NODE-{node}",
+            "zone": ZONE_BY_NODE.get(node, f"ZONE-F{node}"),
+            "sensors": sensors_list,
+            "rssi_series": rssi_series[-60:],
+        }
 
     def snapshot(self) -> list[dict[str, Any]]:
         return self.repo.list_by_type("ALERT", limit=100)
@@ -134,6 +450,7 @@ class BrigadistService:
 
     def status(self) -> dict[str, Any]:
         counts = self.repo.counts()
+        emergency = self.radar_nodes(only_emergency=True)
         return {
             "status": "ok",
             "radio_mode": self.radio_mode,
@@ -141,6 +458,8 @@ class BrigadistService:
             "readings_count": counts["readings"],
             "invalid_frames": counts["invalid_frames"],
             "duplicate_frames": self.duplicate_frames,
+            "emergency_nodes": len(emergency),
+            "unconfirmed_nodes": sum(1 for n in emergency if n["status"] == "EMERGENCY_WAITING"),
         }
 
     def _persist(self) -> None:

@@ -37,6 +37,7 @@
       return ["uso", "en uso"];
     }
     if (canal === "lora") return ["respaldo", "respaldo"];
+    if (canal === "rest" && info.motivo === "sin_registro") return ["caido", "sin registrar"];
     if (info.conectado === null || info.conectado === undefined) return ["desconocido", "sin configurar"];
     if (canal === "lora_mesh") {
       return info.conectado
@@ -57,6 +58,18 @@
   }
 
   function pintarAvisos(d) {
+    const avisoRegistro = document.getElementById("avisoRegistro");
+    const avisoRegistroTexto = document.getElementById("avisoRegistroTexto");
+    if (avisoRegistro && avisoRegistroTexto) {
+      if (d.registro && d.registro.registrado === false) {
+        avisoRegistro.hidden = false;
+        avisoRegistroTexto.textContent =
+          d.registro.motivo || "Este nodo todavía no está registrado. REST y MQTT permanecerán inactivos hasta aprobarlo.";
+      } else {
+        avisoRegistro.hidden = true;
+      }
+    }
+
     const avisoRelay = document.getElementById("avisoRelay");
     const avisoRelayTexto = document.getElementById("avisoRelayTexto");
     if (avisoRelay && avisoRelayTexto) {

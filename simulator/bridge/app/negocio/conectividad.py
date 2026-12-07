@@ -63,6 +63,7 @@ class ServicioConectividad:
                  ultimas_entregas: Callable[[], dict[str, str | None]] = lambda: {},
                  estado_malla: Callable[[], dict[str, Any] | None] = lambda: None,
                  alertas_activas: Callable[[], list[dict[str, Any]]] = lambda: [],
+                 estado_registro: Callable[[], dict[str, Any]] | None = None,
                  vigencia_s: float = 8.0, ventana_s: float = 90.0,
                  reloj: Callable[[], float] = time.monotonic,
                  ahora: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
@@ -71,6 +72,7 @@ class ServicioConectividad:
         self._ultimas = ultimas_entregas
         self._estado_malla = estado_malla
         self._alertas_activas = alertas_activas
+        self._estado_registro = estado_registro
         self._vigencia = vigencia_s
         self._ventana = ventana_s
         self._reloj = reloj
@@ -101,8 +103,11 @@ class ServicioConectividad:
         mqtt = self._estado_mqtt()
         malla = self._estado_malla()
         alertas = list(self._alertas_activas())
+        registro = self._estado_registro() if self._estado_registro is not None else None
+        registrado = True if registro is None else bool(registro.get("registrado", True))
 
-        canales_red = ([backend["alcanzable"]] if backend["configurado"] else []) + list(mqtt.values())
+        rest_disponible = bool(backend["alcanzable"]) and registrado
+        canales_red = ([rest_disponible] if backend["configurado"] else []) + list(mqtt.values())
         activos = sum(1 for ok in canales_red if ok)
         if not canales_red or activos == 0:
             nivel = "sin_conexion"
@@ -128,8 +133,14 @@ class ServicioConectividad:
         else:
             malla_conectada = bool(malla.get("online")) and relay_vecino is not None
 
+        rest_info: dict[str, Any] = {
+            "conectado": rest_disponible if backend["configurado"] else None,
+        }
+        if backend["configurado"] and not registrado:
+            rest_info["motivo"] = "sin_registro"
+
         canales = {
-            "rest": {"conectado": backend["alcanzable"] if backend["configurado"] else None},
+            "rest": rest_info,
             "mqtt": {"conectado": (all(mqtt.values()) if mqtt else None)},
             "lora_mesh": {"conectado": malla_conectada},
             "lora": {"conectado": None},  # respaldo virtual hacia brigadista: sin enlace que medir
@@ -149,4 +160,5 @@ class ServicioConectividad:
             "mqtt": mqtt,
             "malla": malla,
             "alertas": alertas,
+            "registro": registro,
         }

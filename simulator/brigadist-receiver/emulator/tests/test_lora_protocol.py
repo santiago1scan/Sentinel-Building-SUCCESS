@@ -5,7 +5,11 @@ import uuid
 from pathlib import Path
 
 from app.core.lora_protocol import ALERT, READING, LoRaFrame, decode, encode
-from app.negocio.brigadist_service import BrigadistService
+from app.negocio.brigadist_service import (
+    BrigadistService,
+    classify_proximity,
+    compute_signal_trend,
+)
 
 
 class LoRaProtocolAndReceiverTest(unittest.TestCase):
@@ -67,6 +71,120 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
                 self.assertEqual(st["invalid_frames"], 1)
                 self.assertEqual(service.readings_snapshot()[0]["zone"], "ZONE-F1")
                 self.assertEqual(service.snapshot()[0]["event"], "VIBRATION_HIGH")
+            finally:
+                service.close()
+
+    def test_proximity_classification_and_signal_trend(self) -> None:
+        self.assertEqual(classify_proximity(-58.0, 8.0), ("MUY_CERCA", "Muy cerca", 1))
+        self.assertEqual(classify_proximity(-76.0, 5.0), ("CERCA", "Cerca", 2))
+        self.assertEqual(classify_proximity(-95.0, 2.0), ("MEDIO", "Media", 3))
+        self.assertEqual(classify_proximity(-112.0, 1.0), ("LEJOS", "Lejos", 4))
+        # SNR negativo fuerza banda LEJOS incluso con RSSI medio.
+        self.assertEqual(classify_proximity(-80.0, -3.5), ("LEJOS", "Lejos", 4))
+
+        smoothed, trend, _ = compute_signal_trend([-95.0, -94.0, -82.0])
+        self.assertEqual(trend, "APPROACHING")
+        self.assertAlmostEqual(smoothed, -90.3, places=1)
+
+        _, trend_down, _ = compute_signal_trend([-70.0, -71.0, -85.0])
+        self.assertEqual(trend_down, "RECEDING")
+
+        _, trend_flat, _ = compute_signal_trend([-80.0, -79.5, -80.2])
+        self.assertEqual(trend_flat, "STABLE")
+
+    def test_radar_filters_emergency_nodes_orders_by_priority_and_updates_signal(self) -> None:
+        key = b"radar-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+            )
+            try:
+                # Nodo 1: alerta sin confirmar (lejos inicialmente).
+                a1 = LoRaFrame(ALERT, str(uuid.uuid4()), 1, 2, 2, 1, 1700000001, 5200, 4000, 11900)
+                # Nodo 2: alerta confirmada (cerca).
+                a2 = LoRaFrame(ALERT, str(uuid.uuid4()), 2, 1, 1, 1, 1700000002, 420, 250, 12100)
+                # Nodo 3: solo lectura periódica normal.
+                r3 = LoRaFrame(READING, str(uuid.uuid4()), 3, 1, 0, 1, 1700000003, 10, 250, 12200)
+
+                service._receive(encode(a1, key), ("127.0.0.1", 51001), rssi_dbm=-108.0, snr_db=1.0)
+                service._receive(encode(a2, key), ("127.0.0.1", 51002), rssi_dbm=-72.0, snr_db=6.5)
+                service._receive(encode(r3, key), ("127.0.0.1", 51003), rssi_dbm=-60.0, snr_db=9.0)
+                self.assertTrue(service.acknowledge(a2.message_uid))
+
+                # Por defecto solo muestra nodos en emergencia, ordenando WAITING antes de CONFIRMED.
+                emerg = service.radar_nodes(only_emergency=True)
+                self.assertEqual([n["node"] for n in emerg], [1, 2])
+                self.assertEqual(emerg[0]["status"], "EMERGENCY_WAITING")
+                self.assertEqual(emerg[0]["proximity_band"], "LEJOS")
+                self.assertEqual(emerg[1]["status"], "EMERGENCY_CONFIRMED")
+                self.assertEqual(emerg[1]["proximity_band"], "CERCA")
+
+                # Con only_emergency=False incluye también el nodo normal.
+                all_nodes = service.radar_nodes(only_emergency=False)
+                self.assertEqual([n["node"] for n in all_nodes], [1, 2, 3])
+                self.assertEqual(all_nodes[2]["status"], "NORMAL")
+
+                # Búsqueda por texto (zona o evento).
+                found = service.radar_nodes(only_emergency=True, query="hotspot")
+                self.assertEqual([n["node"] for n in found], [1])
+
+                # Simular que el brigadista se acerca al nodo 1 -> cambia tendencia a APPROACHING.
+                sig = service.set_simulated_signal(1, -62.0, 8.5)
+                self.assertEqual(sig["trend"], "APPROACHING")
+                updated = service.radar_nodes(only_emergency=True, query="NODE-1")[0]
+                self.assertEqual(updated["trend"], "APPROACHING")
+                self.assertEqual(updated["proximity_band"], "CERCA")
+            finally:
+                service.close()
+
+    def test_node_metrics_groups_raw_points_by_sensor_and_metric(self) -> None:
+        key = b"metrics-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+            )
+            try:
+                # ADXL355: rms_g (metric=1, ALERT 0.42g) y frequency_hz (metric=5, READING 48.5Hz)
+                f_rms = LoRaFrame(ALERT, str(uuid.uuid4()), 1, 1, 1, 1, 1700000001, 420, 250, 12000, metric=1)
+                f_freq = LoRaFrame(READING, str(uuid.uuid4()), 1, 1, 0, 2, 1700000002, 485, 1000, 12000, metric=5)
+                # AMG8833: maximum_c (metric=6, ALERT 46.5C) y hot_pixels (metric=8, ALERT 12px)
+                f_tmax = LoRaFrame(ALERT, str(uuid.uuid4()), 1, 2, 2, 3, 1700000003, 4650, 4000, 11950, metric=6)
+                f_px = LoRaFrame(ALERT, str(uuid.uuid4()), 1, 2, 2, 4, 1700000004, 12, 8, 11950, metric=8)
+
+                for fr in (f_rms, f_freq, f_tmax, f_px):
+                    pkt = encode(fr, key)
+                    self.assertEqual(len(pkt), 46)
+                    self.assertEqual(decode(pkt, key).metric, fr.metric)
+                    service._receive(pkt, ("127.0.0.1", 52001), rssi_dbm=-78.0, snr_db=6.0)
+
+                result = service.node_metrics(1)
+                sensors_by_name = {s["sensor"]: s for s in result["sensors"]}
+                self.assertIn("ADXL355", sensors_by_name)
+                self.assertIn("AMG8833", sensors_by_name)
+
+                adxl_metrics = {m["metric_key"]: m for m in sensors_by_name["ADXL355"]["metrics"]}
+                self.assertAlmostEqual(adxl_metrics["rms_g"]["latest_value"], 0.42, places=2)
+                self.assertEqual(adxl_metrics["rms_g"]["unit"], "g")
+                self.assertTrue(adxl_metrics["rms_g"]["in_alert"])
+                self.assertAlmostEqual(adxl_metrics["frequency_hz"]["latest_value"], 48.5, places=1)
+                self.assertFalse(adxl_metrics["frequency_hz"]["in_alert"])
+
+                amg_metrics = {m["metric_key"]: m for m in sensors_by_name["AMG8833"]["metrics"]}
+                self.assertAlmostEqual(amg_metrics["maximum_c"]["latest_value"], 46.5, places=1)
+                self.assertEqual(amg_metrics["hot_pixels"]["latest_value"], 12.0)
+                self.assertEqual(len(result["rssi_series"]), 4)
             finally:
                 service.close()
 

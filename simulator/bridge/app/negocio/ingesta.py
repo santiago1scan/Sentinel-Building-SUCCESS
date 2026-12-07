@@ -3,15 +3,19 @@
 Mismo orden que bridge_service.py: las lecturas se guardan antes de agregarlas.
 """
 
+from __future__ import annotations
+
 import json
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.datos.repositorios.bitacora_repo import BitacoraRepo
 from app.datos.repositorios.lecturas_repo import LecturasRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
 from app.negocio.agregacion import construir_agregados, construir_incidentes_crudos
-from app.negocio.entrega import Entregador
+
+if TYPE_CHECKING:
+    from app.negocio.entrega import Entregador
 
 
 class ServicioIngesta:
@@ -48,7 +52,17 @@ class ServicioIngesta:
                 lecturas, self._codigo, self._intervalo, self._secuencia, self._catalogo)
             incidentes = construir_incidentes_crudos(
                 lecturas, self._codigo, self._intervalo, self._secuencia, self._catalogo)
-            salientes = [*incidentes, *agregados]
+            # En emergencia no se envían resúmenes/promedios para ese nodo: solo datos crudos.
+            nodos_en_emergencia = {
+                inc["bridges"][0]["node_code"]
+                for inc in incidentes
+                if inc.get("bridges")
+            }
+            agregados_sin_emergencia = [
+                agg for agg in agregados
+                if not agg.get("bridges") or agg["bridges"][0]["node_code"] not in nodos_en_emergencia
+            ]
+            salientes = [*incidentes, *agregados_sin_emergencia]
 
             en_tiempo_real: set[str] = set()
             for agregado in salientes:
@@ -67,10 +81,14 @@ class ServicioIngesta:
             entregados |= por_malla
 
             lora_enviados = 0
-            for agregado in salientes:
-                if agregado["message_uid"] not in entregados and \
-                        self._entregador.enviar_lora(agregado):
-                    lora_enviados += 1
+            no_entregados = [a for a in salientes if a["message_uid"] not in entregados]
+            if no_entregados:
+                if self._entregador.tiene_brigadista:
+                    lora_enviados = self._entregador.enviar_lora_crudos(lecturas)
+                else:
+                    for agregado in no_entregados:
+                        if self._entregador.enviar_lora(agregado):
+                            lora_enviados += 1
 
             resultado = {
                 "accepted": True,

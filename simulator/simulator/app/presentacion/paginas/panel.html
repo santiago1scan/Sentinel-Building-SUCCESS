@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101511">
   <title>Sentinel Building — Scenario Simulator</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=2">
 </head>
 <body>
   <main class="page">
@@ -51,289 +51,11 @@
 
     <section aria-labelledby="scenarios-title">
       <div class="section-heading">
-        <h2 id="scenarios-title">Choose a disaster scenario</h2>
-        <p>One scenario at a time · Changes are sent to the simulator process</p>
+        <h2 id="scenarios-title">Choose one or more disaster scenarios</h2>
+        <p>Combine multiple scenarios and floors simultaneously · Each card has its own timer and stop button</p>
       </div>
 
-      <div class="scenario-grid">
-        <article class="scenario-card fire">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">♨</div>
-            <h3>Fire</h3>
-          </div>
-          <p class="description">Elevated thermal readings and degraded air quality.</p>
-          <p class="effect"><strong>Sensors:</strong> GRID-EYE (AMG8833) + BME688</p>
-          <div class="field">
-            <label for="fireNodes">Affected nodes</label>
-            <select id="fireNodes" multiple size="2" aria-describedby="fireNodeHelp">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-            <span id="fireNodeHelp" class="field-help">Select one or both nodes. Use Ctrl-click to change the selection.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="fireDurationMode">Duration</label>
-              <select id="fireDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="fireDuration">Seconds</label>
-              <input id="fireDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="fire">Activate fire</button>
-        </article>
-
-        <article class="scenario-card earthquake">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">⌁</div>
-            <h3>Earthquake</h3>
-          </div>
-          <p class="description">A building-wide seismic event detected by the accelerometers.</p>
-          <p class="effect"><strong>Sensor:</strong> ADXL355 · Critical priority</p>
-          <div class="field">
-            <label for="earthquakeNodes">Affected nodes</label>
-            <select id="earthquakeNodes" multiple size="2" aria-describedby="earthquakeNodeHelp">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-            <span id="earthquakeNodeHelp" class="field-help">Both floors are selected by default.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="earthquakeDurationMode">Duration</label>
-              <select id="earthquakeDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="earthquakeDuration">Seconds</label>
-              <input id="earthquakeDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="earthquake">Activate earthquake</button>
-        </article>
-
-        <article class="scenario-card power">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">ϟ</div>
-            <h3>Power failure</h3>
-          </div>
-          <p class="description">Simulate loss of the main supply on one selected node.</p>
-          <p class="effect"><strong>Sensor:</strong> INA219 · Low voltage / battery</p>
-          <div class="field">
-            <label for="powerNode">Affected node <span aria-hidden="true">*</span></label>
-            <select id="powerNode">
-              <option value="NODE-FLOOR-1">Floor 1</option>
-              <option value="NODE-FLOOR-2">Floor 2</option>
-            </select>
-            <span class="field-help">Exactly one node is required.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="powerDurationMode">Duration</label>
-              <select id="powerDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="powerDuration">Seconds</label>
-              <input id="powerDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="power_failure">Activate power failure</button>
-        </article>
-
-        <!-- Escenarios offline (US10 / SCRUM-61 / SCRUM-63 / US12). -->
-        <article class="scenario-card power">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">⚡</div>
-            <h3>Total blackout</h3>
-          </div>
-          <p class="description">Simulates a building-wide power outage on all selected floors simultaneously.</p>
-          <p class="effect"><strong>Sensor:</strong> INA219 (battery low / power loss) on all selected nodes</p>
-          <div class="field">
-            <label for="blackoutNodes">Affected nodes</label>
-            <select id="blackoutNodes" multiple size="2">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="blackoutDurationMode">Duration</label>
-              <select id="blackoutDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="blackoutDuration">Seconds</label>
-              <input id="blackoutDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="total_blackout">Activate total blackout</button>
-        </article>
-
-        <article class="scenario-card power">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">📡</div>
-            <h3>Network outage (Wi-Fi loss)</h3>
-          </div>
-          <p class="description">Cuts Wi-Fi/REST/MQTT on selected bridge(s) while keeping sensors, LoRa Mesh, and LoRa Brigadist active.</p>
-          <p class="effect"><strong>Effect:</strong> 1 node → LoRa Mesh relay (NODE_RELAY_MODE) · Both → LoRa Brigadist</p>
-          <div class="field">
-            <label for="netoutNodes">Affected nodes</label>
-            <select id="netoutNodes" multiple size="2">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2">Floor 2</option>
-            </select>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="netoutDurationMode">Duration</label>
-              <select id="netoutDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="netoutDuration">Seconds</label>
-              <input id="netoutDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="network_outage">Activate network outage</button>
-        </article>
-
-        <article class="scenario-card earthquake">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">📶</div>
-            <h3>Intermittent network</h3>
-          </div>
-          <p class="description">Alternates short offline/online cycles on selected nodes to test intermittent link drops.</p>
-          <p class="effect"><strong>Effect:</strong> Repeating 3 s offline / online cycles (SCRUM-63)</p>
-          <div class="field">
-            <label for="intermittentNodes">Affected nodes</label>
-            <select id="intermittentNodes" multiple size="2">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="intermittentDurationMode">Duration</label>
-              <select id="intermittentDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="intermittentDuration">Seconds</label>
-              <input id="intermittentDuration" type="number" min="1" step="1" value="30" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="intermittent_network">Activate intermittent network</button>
-        </article>
-
-        <!-- Escenarios normales (24-nov-2026): el backend debe mostrarlos como «leve» o como aviso técnico. -->
-        <article class="scenario-card candle">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">🕯</div>
-            <h3>Candle</h3>
-          </div>
-          <p class="description">A small flame: one or two hot pixels, nothing else changes. Not an emergency.</p>
-          <p class="effect"><strong>Sensor:</strong> GRID-EYE (AMG8833) · 1–2 hot pixels</p>
-          <div class="field">
-            <label for="candleNodes">Affected nodes</label>
-            <select id="candleNodes" multiple size="2" aria-describedby="candleNodeHelp">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-            <span id="candleNodeHelp" class="field-help">Both floors are selected by default.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="candleDurationMode">Duration</label>
-              <select id="candleDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="candleDuration">Seconds</label>
-              <input id="candleDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="candle">Activate candle</button>
-        </article>
-
-        <article class="scenario-card spray">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">☁</div>
-            <h3>Cleaner or perfume spray</h3>
-          </div>
-          <p class="description">Volatile compounds in the air without heat. Not an emergency.</p>
-          <p class="effect"><strong>Sensor:</strong> BME688 · IAQ / TVOC up</p>
-          <div class="field">
-            <label for="sprayNodes">Affected nodes</label>
-            <select id="sprayNodes" multiple size="2" aria-describedby="sprayNodeHelp">
-              <option value="NODE-FLOOR-1" selected>Floor 1</option>
-              <option value="NODE-FLOOR-2" selected>Floor 2</option>
-            </select>
-            <span id="sprayNodeHelp" class="field-help">Both floors are selected by default.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="sprayDurationMode">Duration</label>
-              <select id="sprayDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="sprayDuration">Seconds</label>
-              <input id="sprayDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="spray">Activate spray</button>
-        </article>
-
-        <article class="scenario-card faulty">
-          <div class="card-title-row">
-            <div class="scenario-icon" aria-hidden="true">⚙</div>
-            <h3>Faulty sensor</h3>
-          </div>
-          <p class="description">A damaged sensor sends impossible temperatures while the rest stays normal.</p>
-          <p class="effect"><strong>Sensor:</strong> BME688 · temperature 120 °C / −60 °C</p>
-          <div class="field">
-            <label for="faultyNode">Affected node <span aria-hidden="true">*</span></label>
-            <select id="faultyNode">
-              <option value="NODE-FLOOR-1">Floor 1</option>
-              <option value="NODE-FLOOR-2">Floor 2</option>
-            </select>
-            <span class="field-help">Exactly one node is required.</span>
-          </div>
-          <div class="duration-row">
-            <div class="field">
-              <label for="faultyDurationMode">Duration</label>
-              <select id="faultyDurationMode">
-                <option value="manual">Manual stop</option>
-                <option value="automatic">Automatic</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="faultyDuration">Seconds</label>
-              <input id="faultyDuration" type="number" min="1" step="1" value="60" disabled>
-            </div>
-          </div>
-          <button class="activate" type="button" data-scenario="faulty_sensor">Activate faulty sensor</button>
-        </article>
-      </div>
+      <div id="scenarioGrid" class="scenario-grid"></div>
     </section>
 
     <section aria-labelledby="live-title">
@@ -439,67 +161,297 @@
       return result;
     }
 
-    function selectedNodes(selectElement) {
-      return Array.from(selectElement.selectedOptions, (option) => option.value);
-    }
+    const ALL_NODES = [
+      { value: "NODE-FLOOR-1", label: "Floor 1" },
+      { value: "NODE-FLOOR-2", label: "Floor 2" },
+    ];
 
-    function durationFor(prefix) {
-      const mode = $(`${prefix}DurationMode`).value;
-      if (mode === "manual") return null;
-      const raw = $(`${prefix}Duration`).value.trim();
-      if (!/^[0-9]+$/.test(raw) || Number(raw) <= 0) {
-        throw new Error("Enter a positive whole number of seconds for automatic duration.");
-      }
-      return Number(raw);
-    }
+    const SCENARIO_DEFINITIONS = [
+      {
+        id: "fire",
+        theme: "fire",
+        icon: "♨",
+        title: "Fire",
+        description: "Elevated thermal readings and degraded air quality.",
+        effectLabel: "Sensors:",
+        effectText: "GRID-EYE (AMG8833) + BME688",
+        singleNode: false,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate fire",
+      },
+      {
+        id: "earthquake",
+        theme: "earthquake",
+        icon: "⌁",
+        title: "Earthquake",
+        description: "A building-wide seismic event detected by the accelerometers.",
+        effectLabel: "Sensor:",
+        effectText: "ADXL355 · Critical priority",
+        singleNode: false,
+        defaultAllFloors: true,
+        defaultDuration: 60,
+        buttonLabel: "Activate earthquake",
+      },
+      {
+        id: "power_failure",
+        theme: "power",
+        icon: "ϟ",
+        title: "Power failure",
+        description: "Simulate loss of the main supply on one selected node.",
+        effectLabel: "Sensor:",
+        effectText: "INA219 · Low voltage / battery",
+        singleNode: true,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate power failure",
+      },
+      {
+        id: "total_blackout",
+        theme: "power",
+        icon: "⚡",
+        title: "Total blackout",
+        description: "Simulates a building-wide power outage on all selected floors simultaneously.",
+        effectLabel: "Sensor:",
+        effectText: "INA219 · Battery low / power loss",
+        singleNode: false,
+        defaultAllFloors: true,
+        defaultDuration: 60,
+        buttonLabel: "Activate total blackout",
+      },
+      {
+        id: "network_outage",
+        theme: "power",
+        icon: "📡",
+        title: "Network outage (Wi-Fi loss)",
+        description: "Cuts Wi-Fi/REST/MQTT on selected bridge(s) while keeping LoRa active.",
+        effectLabel: "Effect:",
+        effectText: "1 node → LoRa Mesh · Both → LoRa Brigadist",
+        singleNode: false,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate network outage",
+      },
+      {
+        id: "intermittent_network",
+        theme: "earthquake",
+        icon: "📶",
+        title: "Intermittent network",
+        description: "Alternates short offline/online cycles on selected nodes to test link drops.",
+        effectLabel: "Effect:",
+        effectText: "Repeating 3 s offline / online cycles",
+        singleNode: false,
+        defaultAllFloors: false,
+        defaultDuration: 30,
+        buttonLabel: "Activate intermittent network",
+      },
+      {
+        id: "candle",
+        theme: "candle",
+        icon: "🕯",
+        title: "Candle",
+        description: "A small flame: one or two hot pixels, nothing else changes. Not an emergency.",
+        effectLabel: "Sensor:",
+        effectText: "GRID-EYE (AMG8833) · 1–2 hot pixels",
+        singleNode: false,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate candle",
+      },
+      {
+        id: "spray",
+        theme: "spray",
+        icon: "☁",
+        title: "Cleaner or perfume spray",
+        description: "Volatile compounds in the air without heat. Not an emergency.",
+        effectLabel: "Sensor:",
+        effectText: "BME688 · IAQ / TVOC up",
+        singleNode: false,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate spray",
+      },
+      {
+        id: "faulty_sensor",
+        theme: "faulty",
+        icon: "⚙",
+        title: "Faulty sensor",
+        description: "A damaged sensor sends impossible temperatures while the rest stays normal.",
+        effectLabel: "Sensor:",
+        effectText: "BME688 · temperature 120 °C / −60 °C",
+        singleNode: true,
+        defaultAllFloors: false,
+        defaultDuration: 60,
+        buttonLabel: "Activate faulty sensor",
+      },
+    ];
 
-    function nodeSelectionFor(scenario) {
-      if (scenario === "power_failure") return [$("powerNode").value];
-      if (scenario === "faulty_sensor") return [$("faultyNode").value];
-      if (scenario === "total_blackout") return selectedNodes($("blackoutNodes"));
-      if (scenario === "network_outage") return selectedNodes($("netoutNodes"));
-      if (scenario === "intermittent_network") return selectedNodes($("intermittentNodes"));
-      if (scenario === "fire") return selectedNodes($("fireNodes"));
-      if (scenario === "candle") return selectedNodes($("candleNodes"));
-      if (scenario === "spray") return selectedNodes($("sprayNodes"));
-      return selectedNodes($("earthquakeNodes"));
-    }
+    const scenarioCardRefs = new Map();
 
-    function durationPrefixFor(scenario) {
-      if (scenario === "power_failure") return "power";
-      if (scenario === "faulty_sensor") return "faulty";
-      if (scenario === "total_blackout") return "blackout";
-      if (scenario === "network_outage") return "netout";
-      if (scenario === "intermittent_network") return "intermittent";
-      if (scenario === "fire" || scenario === "candle" || scenario === "spray") return scenario;
-      return "earthquake";
-    }
+    /**
+     * Componente reutilizable de tarjeta de escenario basado en el layout de Power failure.
+     * Diferencia visualmente modo Manual vs Por tiempo y estado Activo vs Inactivo.
+     */
+    function createScenarioCard(config) {
+      const card = document.createElement("article");
+      card.className = `scenario-card ${config.theme}`;
+      card.dataset.scenarioCard = config.id;
 
-    async function activateScenario(scenario) {
-      try {
-        const nodes = nodeSelectionFor(scenario);
-        if (nodes.length === 0) {
-          throw new Error("Select at least one affected node.");
+      const nodeId = `${config.id}Node`;
+      const durationId = `${config.id}Duration`;
+
+      const nodeOptions = config.singleNode
+        ? ALL_NODES.map((n) => `<option value="${n.value}">${n.label}</option>`).join("")
+        : ALL_NODES.map((n) => `<option value="${n.value}">${n.label}</option>`).join("") +
+          `<option value="ALL"${config.defaultAllFloors ? " selected" : ""}>All floors (Floor 1 + Floor 2)</option>`;
+
+      const nodeLabel = config.singleNode
+        ? `Affected node <span aria-hidden="true">*</span>`
+        : `Affected node(s)`;
+      const nodeHelp = config.singleNode
+        ? "Exactly one node is required."
+        : "Runs only on the selected floor unless All floors is chosen.";
+
+      card.innerHTML = `
+        <div class="card-header">
+          <div class="card-title-row">
+            <div class="scenario-icon" aria-hidden="true">${config.icon}</div>
+            <h3>${config.title}</h3>
+          </div>
+          <span class="card-badge"><span class="live-dot" aria-hidden="true"></span><span class="badge-text">Inactivo</span></span>
+        </div>
+        <p class="description">${config.description}</p>
+        <p class="effect"><strong>${config.effectLabel}</strong> ${config.effectText}</p>
+        <div class="active-card-meta"></div>
+        <div class="field">
+          <label for="${nodeId}">${nodeLabel}</label>
+          <select id="${nodeId}">${nodeOptions}</select>
+          <span class="field-help">${nodeHelp}</span>
+        </div>
+        <div class="field">
+          <label>Execution mode</label>
+          <div class="mode-toggle" role="group" aria-label="Execution mode">
+            <button type="button" class="mode-btn selected-manual" data-mode="manual">Manual stop</button>
+            <button type="button" class="mode-btn" data-mode="automatic">Por tiempo</button>
+          </div>
+          <div class="manual-hint">Sin límite de tiempo · se detiene manualmente.</div>
+          <div class="timed-box is-hidden">
+            <input id="${durationId}" type="number" min="1" step="1" value="${config.defaultDuration}" aria-label="Seconds">
+            <span class="timed-unit">segundos</span>
+          </div>
+        </div>
+        <button class="activate" type="button" data-scenario="${config.id}">${config.buttonLabel}</button>
+      `;
+
+      const nodeSelect = card.querySelector(`#${nodeId}`);
+      const manualBtn = card.querySelector('[data-mode="manual"]');
+      const timedBtn = card.querySelector('[data-mode="automatic"]');
+      const manualHint = card.querySelector(".manual-hint");
+      const timedBox = card.querySelector(".timed-box");
+      const durationInput = card.querySelector(`#${durationId}`);
+      const activateBtn = card.querySelector(".activate");
+      const badgeText = card.querySelector(".badge-text");
+      const activeMeta = card.querySelector(".active-card-meta");
+
+      let mode = "manual";
+      let isActive = false;
+
+      const updateButtonLabel = () => {
+        if (isActive) {
+          activateBtn.textContent = `Detener ${config.title.toLowerCase()}`;
+          return;
         }
-        const duration_s = durationFor(durationPrefixFor(scenario));
-        const result = await postJson("/api/scenario/start", {
-          scenario,
-          nodes,
-          duration_s
-        });
-        showToast(result.message || "Scenario activated.");
-        await refreshStatus();
-      } catch (error) {
-        showToast(error.message, true);
-      }
+        if (mode === "automatic") {
+          const secs = durationInput.value.trim() || String(config.defaultDuration);
+          activateBtn.textContent = `${config.buttonLabel} (${secs} s)`;
+        } else {
+          activateBtn.textContent = `${config.buttonLabel} · Manual`;
+        }
+      };
+
+      const setMode = (nextMode) => {
+        mode = nextMode;
+        const timed = mode === "automatic";
+        manualBtn.classList.toggle("selected-manual", !timed);
+        timedBtn.classList.toggle("selected-timed", timed);
+        manualHint.classList.toggle("is-hidden", timed);
+        timedBox.classList.toggle("is-hidden", !timed);
+        if (timed && !durationInput.value) {
+          durationInput.value = String(config.defaultDuration);
+        }
+        updateButtonLabel();
+      };
+
+      manualBtn.addEventListener("click", () => setMode("manual"));
+      timedBtn.addEventListener("click", () => {
+        setMode("automatic");
+        durationInput.focus();
+      });
+      durationInput.addEventListener("input", updateButtonLabel);
+      setMode("manual");
+
+      activateBtn.addEventListener("click", async () => {
+        try {
+          if (isActive) {
+            const result = await postJson("/api/scenario/stop", { scenario: config.id });
+            showToast(result.message || `${config.title} stopped.`);
+            await refreshStatus();
+            return;
+          }
+          const rawNode = nodeSelect.value;
+          const nodes = rawNode === "ALL"
+            ? ALL_NODES.map((n) => n.value)
+            : [rawNode];
+          let duration_s = null;
+          if (mode === "automatic") {
+            const rawDuration = durationInput.value.trim();
+            if (!/^[0-9]+$/.test(rawDuration) || Number(rawDuration) <= 0) {
+              throw new Error("Enter a positive whole number of seconds for timed duration.");
+            }
+            duration_s = Number(rawDuration);
+          }
+          const result = await postJson("/api/scenario/start", {
+            scenario: config.id,
+            nodes,
+            duration_s,
+          });
+          showToast(result.message || "Scenario activated.");
+          await refreshStatus();
+        } catch (error) {
+          showToast(error.message, true);
+        }
+      });
+
+      scenarioCardRefs.set(config.id, {
+        syncActiveState(activeScenarios) {
+          const activeScenario = activeScenarios.find((s) => s.name === config.id) || null;
+          isActive = Boolean(activeScenario);
+          card.classList.toggle("is-active", isActive);
+          card.classList.remove("is-dimmed");
+          if (isActive) {
+            const floors = (activeScenario.nodes || [])
+              .map((n) => (n === "NODE-FLOOR-1" ? "Floor 1" : "Floor 2"))
+              .join(" + ");
+            const timing = activeScenario.duration_s === null
+              ? `Manual · ${formatElapsed(activeScenario.elapsed_s)}`
+              : `Por tiempo · ${activeScenario.countdown_s ?? 0}s restantes`;
+            badgeText.textContent = "ACTIVO";
+            activeMeta.textContent = `${floors || "—"} · ${timing}`;
+          } else {
+            badgeText.textContent = "Inactivo";
+            activeMeta.textContent = "";
+          }
+          updateButtonLabel();
+        },
+      });
+
+      return card;
     }
 
-    function setDurationControl(prefix) {
-      const automatic = $(`${prefix}DurationMode`).value === "automatic";
-      $(`${prefix}Duration`).disabled = !automatic;
-      if (automatic && !$(`${prefix}Duration`).value) {
-        $(`${prefix}Duration`).value = "60";
-      }
+    function mountScenarioCards() {
+      const grid = $("scenarioGrid");
+      scenarioCardRefs.clear();
+      grid.replaceChildren(...SCENARIO_DEFINITIONS.map(createScenarioCard));
     }
 
     function formatNumber(value) {
@@ -580,8 +532,14 @@
         `Latest aggregate priority: ${priority}` +
         (bridge.message ? ` · ${bridge.message}` : "");
 
-      const scenario = status.scenario;
-      if (scenario) {
+      const activeScenarios = Array.isArray(status.scenarios)
+        ? status.scenarios
+        : (status.scenario ? [status.scenario] : []);
+      for (const ref of scenarioCardRefs.values()) {
+        ref.syncActiveState(activeScenarios);
+      }
+      if (activeScenarios.length === 1) {
+        const scenario = activeScenarios[0];
         const nodeNames = (scenario.nodes || []).map((node) =>
           node === "NODE-FLOOR-1" ? "Floor 1" : "Floor 2"
         );
@@ -593,6 +551,17 @@
         $("activeTimer").textContent = scenario.duration_s === null
           ? `Elapsed ${elapsed} · Manual`
           : `Elapsed ${elapsed} · ${scenario.countdown_s ?? 0}s remaining`;
+      } else if (activeScenarios.length > 1) {
+        $("activeTitle").textContent = `${activeScenarios.length} scenarios active`;
+        $("activeDetail").textContent = activeScenarios
+          .map((s) => {
+            const floors = (s.nodes || []).map((n) => (n === "NODE-FLOOR-1" ? "F1" : "F2")).join("+");
+            return `${s.label || s.name} (${floors})`;
+          })
+          .join(" · ");
+        $("activeTimer").textContent = activeScenarios
+          .map((s) => s.duration_s === null ? `${s.label}: Manual` : `${s.label}: ${s.countdown_s ?? 0}s`)
+          .join(" | ");
       } else {
         $("activeTitle").textContent = "No active scenario";
         $("activeDetail").textContent = running
@@ -672,15 +641,7 @@
       }
     });
 
-    document.querySelectorAll("[data-scenario]").forEach((button) => {
-      button.addEventListener("click", () => activateScenario(button.dataset.scenario));
-    });
-
-    ["fire", "earthquake", "power", "blackout", "netout", "intermittent", "candle", "spray", "faulty"].forEach((prefix) => {
-      $(`${prefix}DurationMode`).addEventListener("change", () => setDurationControl(prefix));
-      setDurationControl(prefix);
-    });
-
+    mountScenarioCards();
     refreshStatus();
     setInterval(refreshStatus, 1500);
   </script>

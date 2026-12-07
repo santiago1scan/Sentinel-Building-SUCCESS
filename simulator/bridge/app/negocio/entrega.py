@@ -49,11 +49,45 @@ class Entregador:
         self._malla = malla
         self._brigadista = brigadista
         self._nodo_propio = nodo_propio
+        self._rest_autorizado: bool | None = None
+        self._ultimo_error_rest: str | None = None
         self._ultimas: dict[str, str | None] = {
             "rest": None,
             "mqtt": None,
             "lora_mesh": None,
             "lora": None,
+        }
+
+    def reiniciar_estado_rest(self) -> None:
+        """Limpia el estado de rechazo 401/403 al aplicar una credencial nueva."""
+        self._rest_autorizado = None
+        self._ultimo_error_rest = None
+
+    def estado_registro(self) -> dict[str, Any]:
+        """Indica si el nodo propio tiene token válido para autenticarse en REST/MQTT."""
+        tiene_token = bool(self._nodo_propio and self._tokens.get(self._nodo_propio))
+        if not tiene_token:
+            return {
+                "nodo": self._nodo_propio,
+                "registrado": False,
+                "tiene_token": False,
+                "autorizado": False,
+                "motivo": f"El nodo {self._nodo_propio or ''} todavía no está registrado (sin token).".strip(),
+            }
+        if self._rest_autorizado is False:
+            return {
+                "nodo": self._nodo_propio,
+                "registrado": False,
+                "tiene_token": True,
+                "autorizado": False,
+                "motivo": f"El token del nodo {self._nodo_propio} fue rechazado por el backend ({self._ultimo_error_rest or '401 Unauthorized'}).",
+            }
+        return {
+            "nodo": self._nodo_propio,
+            "registrado": True,
+            "tiene_token": True,
+            "autorizado": self._rest_autorizado,
+            "motivo": None,
         }
 
     def asignar_malla(self, malla: ServicioMallaVecinos | None) -> None:
@@ -65,6 +99,9 @@ class Entregador:
         nodo = agregado["bridges"][0]["node_code"]
         token = self._tokens.get(nodo)
         if token is None:
+            if nodo == self._nodo_propio:
+                self._rest_autorizado = False
+                self._ultimo_error_rest = f"sin token para {nodo}"
             self._outbox.mark_attempt(uid, f"sin token para {nodo}")
             return False
         saliente = {
@@ -75,9 +112,15 @@ class Entregador:
         }
         ok, detalle = self._rest.enviar(saliente, token)
         if ok:
+            if nodo == self._nodo_propio:
+                self._rest_autorizado = True
+                self._ultimo_error_rest = None
             self._outbox.mark_sent(uid, "sent_rest", detalle)
             self._ultimas["rest"] = now_utc()
         else:
+            if nodo == self._nodo_propio and any(tok in detalle for tok in ("401", "403", "Unauthorized", "Forbidden")):
+                self._rest_autorizado = False
+                self._ultimo_error_rest = detalle
             self._outbox.mark_attempt(uid, detalle)
         return ok
 
@@ -165,14 +208,34 @@ class Entregador:
                 self._outbox.mark_attempt(uid, str(rc))
         return entregados
 
+    @property
+    def tiene_brigadista(self) -> bool:
+        return self._brigadista is not None
+
+    def enviar_lora_crudos(self, lecturas: list[dict[str, Any]]) -> int:
+        """Envía solo datos crudos por métrica al receptor del brigadista (sin promedios)."""
+        if self._brigadista is None:
+            return 0
+        frames = self._brigadista.encolar_lecturas_crudas(lecturas)
+        if frames:
+            self._ultimas["lora"] = now_utc()
+            alerts = sum(1 for f in frames if f.frame_type == 1)
+            self._bitacora.log(
+                "INFO",
+                f"LoRa Brigadista crudos encolados total={len(frames)} alertas={alerts}",
+            )
+        return len(frames)
+
     def enviar_lora(self, agregado: dict[str, Any]) -> bool:
         if self._brigadista is not None:
             is_alert = _es_emergencia(agregado)
-            frame = self._brigadista.encolar(agregado, is_alert=is_alert)
+            if not is_alert:
+                return False  # No enviar promedios agregados al brigadista.
+            frame = self._brigadista.encolar(agregado, is_alert=True)
             self._ultimas["lora"] = now_utc()
             self._bitacora.log(
                 "INFO",
-                f"LoRa Brigadista encolado type={'ALERT' if is_alert else 'READING'} seq={frame.sequence}",
+                f"LoRa Brigadista encolado type=ALERT seq={frame.sequence}",
             )
             return True
         resultado = self._lora.transmitir_resumen(construir_resumen_lora(agregado))

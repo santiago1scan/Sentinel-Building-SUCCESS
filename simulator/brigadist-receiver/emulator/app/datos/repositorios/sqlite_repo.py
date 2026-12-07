@@ -36,7 +36,15 @@ class BrigadistSqliteRepo:
                 received_at TEXT NOT NULL,
                 radio_status TEXT NOT NULL,
                 human_status TEXT NOT NULL,
-                acknowledged_at TEXT
+                acknowledged_at TEXT,
+                rssi_dbm REAL,
+                snr_db REAL,
+                metric_id INTEGER DEFAULT 0,
+                metric_key TEXT,
+                metric_label TEXT,
+                unit TEXT,
+                value_real REAL,
+                threshold_real REAL
             );
             CREATE INDEX IF NOT EXISTS idx_lora_node_seq
                 ON lora_packets(node, sequence);
@@ -51,7 +59,27 @@ class BrigadistSqliteRepo:
             );
             """
         )
+        self._ensure_signal_columns()
         self._con.commit()
+
+    def _ensure_signal_columns(self) -> None:
+        cols = {
+            row["name"]
+            for row in self._con.execute("PRAGMA table_info(lora_packets)").fetchall()
+        }
+        migrations = [
+            ("rssi_dbm", "REAL"),
+            ("snr_db", "REAL"),
+            ("metric_id", "INTEGER DEFAULT 0"),
+            ("metric_key", "TEXT"),
+            ("metric_label", "TEXT"),
+            ("unit", "TEXT"),
+            ("value_real", "REAL"),
+            ("threshold_real", "REAL"),
+        ]
+        for col_name, col_type in migrations:
+            if col_name not in cols:
+                self._con.execute(f"ALTER TABLE lora_packets ADD COLUMN {col_name} {col_type}")
 
     def is_duplicate(self, message_uid: str, node: int, sequence: int) -> bool:
         with self._lock:
@@ -70,8 +98,10 @@ class BrigadistSqliteRepo:
                 INSERT INTO lora_packets (
                     message_uid, frame_type, node, zone, sensor, event, sequence,
                     timestamp, value_scaled, threshold_scaled, battery_mv,
-                    received_at, radio_status, human_status, acknowledged_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    received_at, radio_status, human_status, acknowledged_at,
+                    rssi_dbm, snr_db, metric_id, metric_key, metric_label,
+                    unit, value_real, threshold_real
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record["message_uid"],
@@ -89,6 +119,14 @@ class BrigadistSqliteRepo:
                     record["radio_status"],
                     record["human_status"],
                     record.get("acknowledged_at"),
+                    record.get("rssi_dbm"),
+                    record.get("snr_db"),
+                    record.get("metric_id", 0),
+                    record.get("metric_key"),
+                    record.get("metric_label"),
+                    record.get("unit"),
+                    record.get("value_real"),
+                    record.get("threshold_real"),
                 ),
             )
             self._con.commit()
@@ -111,6 +149,22 @@ class BrigadistSqliteRepo:
                 (frame_type, limit),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def list_recent_packets(self, limit: int = 500) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT * FROM lora_packets ORDER BY rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def list_node_packets(self, node: int, limit: int = 300) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT * FROM lora_packets WHERE node = ? ORDER BY rowid DESC LIMIT ?",
+                (node, limit),
+            ).fetchall()
+            return [dict(r) for r in reversed(rows)]
 
     def log_security_error(self, received_at: str, source: str, reason: str) -> None:
         with self._lock:

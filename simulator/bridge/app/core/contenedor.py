@@ -71,9 +71,13 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             enlaces[nodo] = _crear_enlace(ajustes, nodo, token)
         bitacora.log("INFO", f"MQTT por nodo configurado: {', '.join(sorted(enlaces))}")
 
+    entregador_ref: list[Entregador | None] = [None]
+
     def aplicar_credencial(codigo: str, token: str) -> None:
         """Usa el token recién obtenido en REST y MQTT sin reiniciar el bridge."""
         tokens[codigo] = token  # el Entregador lee este mismo diccionario
+        if entregador_ref[0] is not None:
+            entregador_ref[0].reiniciar_estado_rest()
         if ajustes.mqtt_host:
             nuevo = _crear_enlace(ajustes, codigo, token)
             anterior = enlaces.get(codigo)
@@ -114,6 +118,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         brigadista=brigadista,
         nodo_propio=nodo,
     )
+    entregador_ref[0] = entregador
     ingesta = ServicioIngesta(
         lecturas=LecturasRepo(db),
         outbox=outbox,
@@ -139,6 +144,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         estado_mqtt=entregador.estado_mqtt,
         ultimas_entregas=entregador.ultimas_entregas,
         estado_malla=lambda: malla_ref[0].status() if malla_ref[0] is not None else None,
+        estado_registro=entregador.estado_registro,
     )
 
     malla: ServicioMallaVecinos | None = None

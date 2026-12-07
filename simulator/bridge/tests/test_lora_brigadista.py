@@ -12,7 +12,12 @@ from app.core.lora_protocol import ALERT, READING
 from app.datos.db import Database
 from app.datos.repositorios.outbox_repo import OutboxRepo
 from app.datos.repositorios.sqlite_store import StorageLimitReached, SummaryStore
-from app.negocio.lora_brigadista import PRIORITY_ALERT, PRIORITY_READING, _build_frame
+from app.negocio.lora_brigadista import (
+    PRIORITY_ALERT,
+    PRIORITY_READING,
+    _build_frame,
+    build_raw_metric_frames,
+)
 
 
 class ColaLoraBrigadistaTest(unittest.TestCase):
@@ -49,6 +54,102 @@ class ColaLoraBrigadistaTest(unittest.TestCase):
         self.assertEqual(second.frame_type, READING)
         self.assertEqual(second.sequence, 1)
         self.assertEqual(third.sequence, 2)
+
+    def test_build_raw_metric_frames_emits_only_raw_per_metric_with_priority(self) -> None:
+        import itertools
+
+        lecturas = [
+            {
+                "node_code": "NODE-FLOOR-1",
+                "sensor_model": "ADXL355",
+                "payload": {"rms_g": 0.42, "x_g": 0.12, "frequency_hz": 45.5},
+            },
+            {
+                "node_code": "NODE-FLOOR-1",
+                "sensor_model": "AMG8833",
+                "payload": {"maximum_c": 48.2, "average_c": 26.0, "hot_pixels": 10},
+            },
+            {
+                "node_code": "NODE-FLOOR-1",
+                "sensor_model": "INA219",
+                "payload": {"bus_voltage_v": 10.6, "current_ma": 420.0, "battery_low": True},
+            },
+        ]
+        pairs = build_raw_metric_frames("NODE-FLOOR-1", lecturas, seq_iter=itertools.count(1))
+        self.assertEqual(len(pairs), 8)
+        by_metric = {frame.metric: (prio, frame) for prio, frame in pairs}
+        # rms_g (1) = 0.42 >= 0.25 -> ALERT prioridad 0
+        self.assertEqual(by_metric[1][0], PRIORITY_ALERT)
+        self.assertEqual(by_metric[1][1].frame_type, ALERT)
+        self.assertEqual(by_metric[1][1].value_scaled, 420)
+        # x_g (2) = 0.12 < 0.25 -> READING prioridad 1
+        self.assertEqual(by_metric[2][0], PRIORITY_READING)
+        self.assertEqual(by_metric[2][1].frame_type, READING)
+        # bus_voltage_v (14) = 10.6 <= 11.0 -> ALERT prioridad 0
+        self.assertEqual(by_metric[14][0], PRIORITY_ALERT)
+        self.assertEqual(by_metric[14][1].frame_type, ALERT)
+
+    def test_ingesta_suppresses_averages_while_node_is_in_emergency(self) -> None:
+        from app.datos.repositorios.bitacora_repo import BitacoraRepo
+        from app.datos.repositorios.lecturas_repo import LecturasRepo
+        from app.negocio.catalogo import CATALOGO_POR_DEFECTO
+        from app.negocio.ingesta import ServicioIngesta
+
+        class _FakeEntregador:
+            def __init__(self) -> None:
+                self.enviados_rest: list[dict] = []
+                self.tiene_brigadista = False
+
+            def enviar_rest(self, _uid: str, agregado: dict) -> bool:
+                self.enviados_rest.append(agregado)
+                return True
+
+            def enviar_mqtt_pendientes(self) -> set[str]:
+                return set()
+
+            def enviar_malla(self, _uid: str, _agregado: dict) -> bool:
+                return False
+
+            def enviar_lora(self, _agregado: dict) -> bool:
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "bridge.db")
+            entregador = _FakeEntregador()
+            ingesta = ServicioIngesta(
+                lecturas=LecturasRepo(db),
+                outbox=OutboxRepo(db),
+                bitacora=BitacoraRepo(db),
+                entregador=entregador,
+                catalogo=CATALOGO_POR_DEFECTO,
+                codigo_edificio="SB-001",
+                intervalo_s=30.0,
+            )
+            try:
+                lecturas = [
+                    {
+                        "event_id": "evt-emerg-1",
+                        "event_type": "sensor_reading",
+                        "node_id": "NODE-FLOOR-1",
+                        "sensor_id": "SENSOR-NODE-FLOOR-1-accelerometer",
+                        "sensor_type": "accelerometer",
+                        "sensor_model": "ADXL355",
+                        "generated_at": "2026-12-06T12:00:00.000+00:00",
+                        "priority": "critical",
+                        "payload": {
+                            "x_g": 0.4,
+                            "y_g": 0.3,
+                            "z_g": 1.1,
+                            "rms_g": 0.65,
+                            "frequency_hz": 12.0,
+                        },
+                    }
+                ]
+                ingesta.ingerir(lecturas)
+                tipos = [m["message_type"] for m in entregador.enviados_rest]
+                self.assertEqual(tipos, ["out_of_range"])
+            finally:
+                db.close()
 
     def test_scrum_165_outbox_full_drops_oldest_normal_and_protects_alerts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

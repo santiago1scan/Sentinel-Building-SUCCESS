@@ -134,6 +134,75 @@ class EscenariosOfflineTest(unittest.TestCase):
         finally:
             ctrl.detener()
 
+    def test_timed_scenario_uses_emergency_cadence_and_recovers_immediately(self) -> None:
+        cliente = _FakeClienteBridge()
+        ctrl = ControladorSimulacion(
+            nodos=["NODE-FLOOR-1"],
+            intervalo_s=30.0,
+            intervalo_emergencia_s=0.25,
+            cliente=cliente,
+            semilla=29,
+        )
+        # Verifica que el valor por defecto del intervalo de emergencia es 14 s.
+        ctrl_default = ControladorSimulacion(nodos=["NODE-FLOOR-1"], intervalo_s=30.0, cliente=cliente)
+        self.assertEqual(ctrl_default.intervalo_emergencia_s, 14.0)
+
+        ctrl.iniciar()
+        try:
+            time.sleep(0.1)
+            envios_iniciales = len(cliente.lotes)
+            resp = ctrl.iniciar_escenario_desde(
+                {"scenario": "earthquake", "nodes": ["NODE-FLOOR-1"], "duration_s": 1}
+            )
+            self.assertTrue(resp["ok"])
+            # Durante 1 s con cadencia de emergencia de 0.25 s deben salir múltiples ciclos crudos.
+            time.sleep(0.65)
+            self.assertGreaterEqual(len(cliente.lotes) - envios_iniciales, 2)
+            # Al terminar el temporizador (1 s) debe limpiarse y mandar lectura normal sin esperar 30 s.
+            time.sleep(0.75)
+            self.assertIsNone(ctrl.estado()["scenario"])
+            ultima_lectura = cliente.lotes[-1]
+            self.assertTrue(all(ev["priority"] == "normal" for ev in ultima_lectura))
+        finally:
+            ctrl.detener()
+
+    def test_simultaneous_scenarios_across_floors_and_individual_stop(self) -> None:
+        cliente = _FakeClienteBridge()
+        ctrl = ControladorSimulacion(
+            nodos=["NODE-FLOOR-1", "NODE-FLOOR-2"],
+            intervalo_s=0.2,
+            cliente=cliente,
+            semilla=31,
+        )
+        ctrl.iniciar()
+        try:
+            self.assertTrue(ctrl.iniciar_escenario_desde({"scenario": "fire", "nodes": ["NODE-FLOOR-1"]})["ok"])
+            self.assertTrue(ctrl.iniciar_escenario_desde({"scenario": "network_outage", "nodes": ["NODE-FLOOR-1"]})["ok"])
+            self.assertTrue(ctrl.iniciar_escenario_desde({"scenario": "power_failure", "nodes": ["NODE-FLOOR-2"]})["ok"])
+            time.sleep(0.5)
+
+            activos = {s["name"] for s in ctrl.estado()["scenarios"]}
+            self.assertEqual(activos, {"fire", "network_outage", "power_failure"})
+            anomalias = ctrl.fallos()["anomalias"]
+            self.assertIn("thermal_array", anomalias["NODE-FLOOR-1"])
+            self.assertIn("gas_environmental", anomalias["NODE-FLOOR-1"])
+            self.assertIn("power_monitor", anomalias["NODE-FLOOR-2"])
+            self.assertNotIn("power_monitor", anomalias["NODE-FLOOR-1"])
+
+            # Detener solo fire mantiene network_outage y power_failure activos.
+            ctrl.detener_escenario("fire")
+            activos_despues = {s["name"] for s in ctrl.estado()["scenarios"]}
+            self.assertEqual(activos_despues, {"network_outage", "power_failure"})
+            self.assertEqual(ctrl.fallos()["anomalias"]["NODE-FLOOR-1"], [])
+            self.assertIn("power_monitor", ctrl.fallos()["anomalias"]["NODE-FLOOR-2"])
+
+            # Detener todo restaura red y limpia todos los pisos.
+            ctrl.detener_escenario()
+            self.assertEqual(ctrl.estado()["scenarios"], [])
+            self.assertEqual(cliente.cambios_red[-1], ("NODE-FLOOR-1", True))
+        finally:
+            ctrl.detener()
+
 
 if __name__ == "__main__":
     unittest.main()

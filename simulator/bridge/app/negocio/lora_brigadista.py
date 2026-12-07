@@ -15,7 +15,17 @@ import time
 import uuid
 from typing import Any
 
-from app.core.lora_protocol import ALERT, EVENTS, READING, SENSORS, LoRaFrame
+from app.core.lora_protocol import (
+    ALERT,
+    DEFAULT_METRIC_BY_SENSOR,
+    EVENTS,
+    METRIC_IDS_BY_SENSOR_KEY,
+    METRICS,
+    READING,
+    SENSORS,
+    LoRaFrame,
+    scale_metric_value,
+)
 from app.datos.canales.lora_udp import VirtualSX1262
 
 PRIORITY_ALERT = 0
@@ -84,18 +94,88 @@ def _build_frame(
     value_clamped = max(-32768, min(32767, value_scaled))
     threshold_clamped = max(-32768, min(32767, threshold_scaled))
 
+    sensor_id = SENSORS.get(model, 1)
     return LoRaFrame(
         frame_type=ALERT if is_alert else READING,
         message_uid=message_uid,
         node=_node_number(node_code),
-        sensor=SENSORS.get(model, 1),
+        sensor=sensor_id,
         event=EVENTS.get(event, 0),
         sequence=sequence,
         timestamp=int(time.time()),
         value_scaled=value_clamped,
         threshold_scaled=threshold_clamped,
         battery_mv=battery_mv,
+        metric=DEFAULT_METRIC_BY_SENSOR.get(sensor_id, 1),
     )
+
+
+def _is_metric_out_of_range(metric_id: int, value: float) -> bool:
+    meta = METRICS[metric_id]
+    threshold = float(meta["threshold"])
+    if meta["alert_below"]:
+        return value <= threshold
+    return value >= threshold
+
+
+def build_raw_metric_frames(
+    node_code: str,
+    lecturas: list[dict[str, Any]],
+    *,
+    seq_iter: itertools.count[int],
+) -> list[tuple[int, LoRaFrame]]:
+    """Construye tramas LoRa de 46B solo con datos crudos (una trama por métrica de cada sensor)."""
+    latest_by_sensor: dict[str, dict[str, Any]] = {}
+    battery_mv = 12000
+
+    for lectura in lecturas:
+        l_node = lectura.get("node_code") or lectura.get("node_id") or node_code
+        if l_node != node_code:
+            continue
+        model = str(lectura.get("sensor_model") or "")
+        payload = lectura.get("payload") or {}
+        if model == "INA219":
+            v = payload.get("bus_voltage_v")
+            if isinstance(v, (int, float)):
+                battery_mv = max(0, min(65535, int(round(v * 1000))))
+        if model in SENSORS:
+            latest_by_sensor[model] = payload
+
+    now_ts = int(time.time())
+    node_num = _node_number(node_code)
+    frames: list[tuple[int, LoRaFrame]] = []
+
+    for model, payload in latest_by_sensor.items():
+        sensor_id = SENSORS[model]
+        for key, raw_val in payload.items():
+            if isinstance(raw_val, bool) or not isinstance(raw_val, (int, float)):
+                continue
+            metric_id = METRIC_IDS_BY_SENSOR_KEY.get((model, key))
+            if metric_id is None:
+                continue
+            meta = METRICS[metric_id]
+            val = float(raw_val)
+            is_alert = _is_metric_out_of_range(metric_id, val)
+            if model == "INA219" and key == "bus_voltage_v" and payload.get("battery_low"):
+                is_alert = True
+            event_name = meta["event"] if is_alert else "NORMAL"
+            frame = LoRaFrame(
+                frame_type=ALERT if is_alert else READING,
+                message_uid=str(uuid.uuid4()),
+                node=node_num,
+                sensor=sensor_id,
+                event=EVENTS.get(event_name, 0),
+                sequence=next(seq_iter),
+                timestamp=now_ts,
+                value_scaled=scale_metric_value(metric_id, val),
+                threshold_scaled=scale_metric_value(metric_id, float(meta["threshold"])),
+                battery_mv=battery_mv,
+                metric=metric_id,
+            )
+            priority = PRIORITY_ALERT if is_alert else PRIORITY_READING
+            frames.append((priority, frame))
+
+    return frames
 
 
 class ColaLoraBrigadista:
@@ -144,6 +224,15 @@ class ColaLoraBrigadista:
         priority = PRIORITY_ALERT if is_alert else PRIORITY_READING
         self._queue.put((priority, next(self._order), frame))
         return frame
+
+    def encolar_lecturas_crudas(self, lecturas: list[dict[str, Any]]) -> list[LoRaFrame]:
+        """Encola solo datos crudos por métrica de cada sensor (nunca promedios agregados)."""
+        pairs = build_raw_metric_frames(self.node_code, lecturas, seq_iter=self._seq)
+        queued: list[LoRaFrame] = []
+        for priority, frame in pairs:
+            self._queue.put((priority, next(self._order), frame))
+            queued.append(frame)
+        return queued
 
     def _drain_loop(self) -> None:
         while self._running:
