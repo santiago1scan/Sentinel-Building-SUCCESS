@@ -2,7 +2,7 @@
 {% from "_componentes/macros.html" import encabezado, estado_red, indicador, pie, seccion, tarjeta_grafica %}
 
 {% block titulo %}Sentinel Building — Lecturas del nodo{% endblock %}
-{% block estilos %}<link rel="stylesheet" href="/paginas/inicio/inicio.css">{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="/paginas/inicio/inicio.css?v=2">{% endblock %}
 
 {% block contenido %}
   {% call encabezado("Panel de lecturas del nodo") %}
@@ -30,6 +30,68 @@
     </div>
   </section>
 
+  <div id="seccionPlano" hidden>
+  {% call seccion("plano", "Plano del piso", "Imagen .jpg (máx. 5 MB) y zona en grilla guardadas en la BD local del bridge") %}
+    <div class="plano-card">
+      <div id="planoVisor" class="plano-visor">
+        <div id="planoVacio" class="plano-vacio">
+          <p>Este bridge todavía no tiene un plano cargado.</p>
+          <button id="btnSubirPlanoVacio" class="button-primary" type="button">Subir plano (.jpg)</button>
+        </div>
+        <div id="planoStage" class="plano-stage" hidden>
+          <img id="planoImg" alt="Plano del piso de {{ nodo }}">
+          <div id="planoGrilla" class="plano-grilla" aria-label="Grilla de zonas"></div>
+          <div id="planoZonaBox" class="plano-zona-box">
+            <span class="plano-zona-tag">{{ nodo }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="plano-controles">
+        <input id="planoFileInput" type="file" accept=".jpg,.jpeg,image/jpeg" hidden>
+        <div class="plano-acciones">
+          <button id="btnCambiarPlano" class="button-primary" type="button">Subir plano</button>
+          <button id="btnEliminarPlano" class="button-danger" type="button" hidden>Eliminar</button>
+        </div>
+        <p id="planoMeta" class="plano-meta">Sin archivo · .jpg hasta 5 MB · se guarda en bridge_local.db</p>
+
+        <div id="planoZonaForm" hidden>
+          <div class="plano-grid-form">
+            <div class="field">
+              <label for="gridCols">Columnas</label>
+              <input id="gridCols" type="number" min="1" max="20" value="6">
+            </div>
+            <div class="field">
+              <label for="gridRows">Filas</label>
+              <input id="gridRows" type="number" min="1" max="20" value="4">
+            </div>
+            <div class="field">
+              <label for="zoneX">Zona X</label>
+              <input id="zoneX" type="number" min="0" max="19" value="0">
+            </div>
+            <div class="field">
+              <label for="zoneY">Zona Y</label>
+              <input id="zoneY" type="number" min="0" max="19" value="0">
+            </div>
+            <div class="field">
+              <label for="zoneW">Ancho (celdas)</label>
+              <input id="zoneW" type="number" min="1" max="20" value="2">
+            </div>
+            <div class="field">
+              <label for="zoneH">Alto (celdas)</label>
+              <input id="zoneH" type="number" min="1" max="20" value="2">
+            </div>
+          </div>
+          <div class="plano-acciones" style="margin-top:10px">
+            <button id="btnGuardarZona" class="button-neutral" type="button">Guardar zona en BD local</button>
+          </div>
+        </div>
+        <p id="planoMsg" class="plano-msg" role="status"></p>
+      </div>
+    </div>
+  {% endcall %}
+  </div>
+
   {% call seccion("lecturas", "Lecturas de los sensores", "Se actualiza cada 30 segundos · horas en UTC") %}
     <div class="grafica-lista">
       {% for nombre in graficas %}
@@ -42,7 +104,7 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="/static/js/red.js?v=2" defer></script>
+  <script src="/static/js/red.js?v=3" defer></script>
 {% raw %}
   <script>
     "use strict";
@@ -68,6 +130,220 @@
     ventana.addEventListener("change", refrescar);
     refrescar();
     setInterval(refrescar, 30000);
+
+    // ---- Plano del piso + grilla de zona en BD local ----
+    (() => {
+      const MAX_JPG_BYTES = 5 * 1024 * 1024;
+      const byId = (id) => document.getElementById(id);
+      const fileInput = byId("planoFileInput");
+      const visor = byId("planoVisor");
+      const vacio = byId("planoVacio");
+      const stage = byId("planoStage");
+      const img = byId("planoImg");
+      const grilla = byId("planoGrilla");
+      const zonaBox = byId("planoZonaBox");
+      const meta = byId("planoMeta");
+      const msg = byId("planoMsg");
+      const zonaForm = byId("planoZonaForm");
+      const btnCambiar = byId("btnCambiarPlano");
+      const btnEliminar = byId("btnEliminarPlano");
+
+      const setMsg = (texto, esError = false) => {
+        msg.textContent = texto || "";
+        msg.classList.toggle("error", esError);
+      };
+
+      function leerZonaInputs() {
+        const grid_cols = Math.max(1, Math.min(20, Number(byId("gridCols").value) || 6));
+        const grid_rows = Math.max(1, Math.min(20, Number(byId("gridRows").value) || 4));
+        const zone_w = Math.max(1, Math.min(grid_cols, Number(byId("zoneW").value) || 1));
+        const zone_h = Math.max(1, Math.min(grid_rows, Number(byId("zoneH").value) || 1));
+        const zone_x = Math.max(0, Math.min(grid_cols - zone_w, Number(byId("zoneX").value) || 0));
+        const zone_y = Math.max(0, Math.min(grid_rows - zone_h, Number(byId("zoneY").value) || 0));
+        return { grid_cols, grid_rows, zone_x, zone_y, zone_w, zone_h };
+      }
+
+      function pintarGrilla(z) {
+        grilla.style.gridTemplateColumns = `repeat(${z.grid_cols}, 1fr)`;
+        grilla.style.gridTemplateRows = `repeat(${z.grid_rows}, 1fr)`;
+        grilla.textContent = "";
+        for (let r = 0; r < z.grid_rows; r++) {
+          for (let c = 0; c < z.grid_cols; c++) {
+            const cell = document.createElement("div");
+            cell.className = "plano-celda";
+            cell.title = `Celda (${c}, ${r}) · clic para mover zona`;
+            cell.addEventListener("click", () => {
+              const cur = leerZonaInputs();
+              byId("zoneX").value = String(Math.min(c, cur.grid_cols - cur.zone_w));
+              byId("zoneY").value = String(Math.min(r, cur.grid_rows - cur.zone_h));
+              pintarGrilla(leerZonaInputs());
+            });
+            grilla.appendChild(cell);
+          }
+        }
+        zonaBox.style.left = `${(z.zone_x / z.grid_cols) * 100}%`;
+        zonaBox.style.top = `${(z.zone_y / z.grid_rows) * 100}%`;
+        zonaBox.style.width = `${(z.zone_w / z.grid_cols) * 100}%`;
+        zonaBox.style.height = `${(z.zone_h / z.grid_rows) * 100}%`;
+      }
+
+      let ultimoEstadoPlano = null;
+      let syncEnCurso = false;
+
+      function aplicarPlano(d) {
+        ultimoEstadoPlano = d;
+        if (!d.has_plan) {
+          visor.classList.remove("con-imagen");
+          vacio.hidden = false;
+          stage.hidden = true;
+          zonaForm.hidden = true;
+          btnEliminar.hidden = true;
+          btnCambiar.textContent = "Subir plano";
+          meta.textContent = "Sin archivo · .jpg hasta 5 MB · se guarda en bridge_local.db";
+          return;
+        }
+        visor.classList.add("con-imagen");
+        vacio.hidden = true;
+        stage.hidden = false;
+        zonaForm.hidden = false;
+        btnEliminar.hidden = false;
+        btnCambiar.textContent = "Cambiar plano";
+        img.src = d.image_url;
+        const dims = d.width && d.height ? `${d.width}×${d.height} px` : "JPG";
+        const syncTxt = d.synced
+          ? `Sincronizado con backend ✓ (Piso #${d.floor_id ?? "?"})`
+          : (d.sync_error ? `Solo local · ${d.sync_error}` : "Solo local (pendiente de sincronizar)");
+        meta.textContent = `${d.filename} · ${dims} · ${syncTxt}`;
+        byId("gridCols").value = String(d.grid_cols);
+        byId("gridRows").value = String(d.grid_rows);
+        byId("zoneX").value = String(d.zone_x);
+        byId("zoneY").value = String(d.zone_y);
+        byId("zoneW").value = String(d.zone_w);
+        byId("zoneH").value = String(d.zone_h);
+        pintarGrilla(d);
+      }
+
+      async function cargarPlano() {
+        try {
+          const r = await fetch("/api/plano", { cache: "no-store" });
+          if (!r.ok) throw new Error(r.status);
+          aplicarPlano(await r.json());
+        } catch (e) {
+          setMsg("No se pudo leer el plano local.", true);
+        }
+      }
+
+      async function authHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (window.__sentinelUser && typeof window.__sentinelUser.getIdToken === "function") {
+          try {
+            const token = await window.__sentinelUser.getIdToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          } catch (_) {}
+        }
+        return headers;
+      }
+
+      async function subirArchivo(file) {
+        if (!file) return;
+        const name = (file.name || "").trim().toLowerCase();
+        if (!name.endsWith(".jpg") && !name.endsWith(".jpeg")) {
+          setMsg("Solo se permiten archivos .jpg.", true);
+          return;
+        }
+        if (file.size === 0 || file.size > MAX_JPG_BYTES) {
+          setMsg("La imagen debe pesar entre 1 B y 5 MB.", true);
+          return;
+        }
+        setMsg("Guardando plano en BD local…");
+        try {
+          const headers = await authHeaders({
+            "Content-Type": "image/jpeg",
+            "X-Filename": file.name,
+          });
+          const r = await fetch("/api/plano", {
+            method: "PUT",
+            headers,
+            body: file,
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+          aplicarPlano(data);
+          setMsg(
+            data.synced
+              ? "Plano guardado en BD local y sincronizado con el frontend grande."
+              : (data.sync_error
+                  ? `Guardado en BD local (pendiente sync: ${data.sync_error}).`
+                  : "Guardado en BD local. Al registrar en /perfil se enviará automáticamente.")
+          );
+        } catch (e) {
+          setMsg(e.message, true);
+        } finally {
+          fileInput.value = "";
+        }
+      }
+
+      async function sincronizarPlanoAuto() {
+        if (syncEnCurso) return;
+        const headers = await authHeaders();
+        if (!headers.Authorization) return;
+        if (ultimoEstadoPlano && ultimoEstadoPlano.has_plan && ultimoEstadoPlano.synced) return;
+        syncEnCurso = true;
+        try {
+          const r = await fetch("/api/plano/sincronizar", { method: "POST", headers });
+          if (!r.ok) return;
+          const data = await r.json().catch(() => null);
+          if (data) aplicarPlano(data);
+        } catch (_) {
+          // Si no hay red o el nodo aún no está registrado, se reintenta automáticamente después.
+        } finally {
+          syncEnCurso = false;
+        }
+      }
+
+      window.__sincronizarPlanoAuto = sincronizarPlanoAuto;
+      setInterval(sincronizarPlanoAuto, 30000);
+
+      byId("btnSubirPlanoVacio").addEventListener("click", () => fileInput.click());
+      btnCambiar.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", () => subirArchivo(fileInput.files[0]));
+
+      ["gridCols", "gridRows", "zoneX", "zoneY", "zoneW", "zoneH"].forEach((id) => {
+        byId(id).addEventListener("input", () => pintarGrilla(leerZonaInputs()));
+      });
+
+      byId("btnGuardarZona").addEventListener("click", async () => {
+        setMsg("Guardando zona…");
+        try {
+          const r = await fetch("/api/plano/zona", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(leerZonaInputs()),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+          aplicarPlano(data);
+          setMsg("Zona guardada en la BD local.");
+        } catch (e) {
+          setMsg(e.message, true);
+        }
+      });
+
+      btnEliminar.addEventListener("click", async () => {
+        if (!window.confirm("¿Eliminar el plano guardado en este bridge?")) return;
+        try {
+          const r = await fetch("/api/plano", { method: "DELETE" });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+          aplicarPlano(data);
+          setMsg("Plano eliminado.");
+        } catch (e) {
+          setMsg(e.message, true);
+        }
+      });
+
+      cargarPlano().then(sincronizarPlanoAuto);
+    })();
   </script>
 
   <script type="module">
@@ -78,14 +354,19 @@
     const $ = (id) => document.getElementById(id);
 
     function mostrarSinSesion() {
+      window.__sentinelUser = null;
       $("entrar").hidden = false;
       $("perfil").hidden = true;
     }
 
     function mostrarConSesion(user) {
+      window.__sentinelUser = user;
       $("perfilInicial").textContent = inicialDe(user);
       $("entrar").hidden = true;
       $("perfil").hidden = false;
+      if (typeof window.__sincronizarPlanoAuto === "function") {
+        window.__sincronizarPlanoAuto();
+      }
     }
 
     (async () => {

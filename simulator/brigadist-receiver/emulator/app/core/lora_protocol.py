@@ -19,10 +19,13 @@ from typing import Any
 
 MAGIC = b"SB"
 VERSION = 1
-ALERT, RADIO_ACK, HUMAN_ACK, HEARTBEAT, READING = 1, 2, 3, 4, 5
+ALERT, RADIO_ACK, HUMAN_ACK, HEARTBEAT, READING, MAP_META, MAP_CHUNK = 1, 2, 3, 4, 5, 6, 7
 
 HEADER_STRUCT = struct.Struct("!2sBB16s")
 PAYLOAD_STRUCT = struct.Struct("!BBBBIIhhH")
+MAP_META_STRUCT = struct.Struct("!BBBBBBBBBBH6s")
+MAP_CHUNK_STRUCT = struct.Struct("!BB16s")
+MAP_CHUNK_DATA_BYTES = 16
 AUTH_BYTES = 8
 MAX_FRAME_BYTES = 64
 TOTAL_FRAME_BYTES = HEADER_STRUCT.size + PAYLOAD_STRUCT.size + AUTH_BYTES  # 46 bytes
@@ -172,3 +175,98 @@ def acknowledgment(original: LoRaFrame, kind: int) -> LoRaFrame:
         original.battery_mv,
         original.metric,
     )
+
+
+def _seal_raw(frame_type: int, message_uid: str, plaintext: bytes, key: bytes) -> bytes:
+    header = HEADER_STRUCT.pack(MAGIC, VERSION, frame_type, uuid.UUID(message_uid).bytes)
+    enc_key, mac_key = _derive_keys(key)
+    ciphertext = _xor_keystream(enc_key, header, plaintext)
+    body = header + ciphertext
+    tag = hmac.new(mac_key, body, hashlib.sha256).digest()[:AUTH_BYTES]
+    return body + tag
+
+
+def decode_envelope(packet: bytes, key: bytes) -> tuple[int, str, bytes]:
+    """Verifica HMAC y descifra los 18 bytes de payload de cualquier trama de 46 bytes."""
+    if len(packet) != TOTAL_FRAME_BYTES:
+        raise ValueError("Tamaño de trama inválido")
+    body, received_tag = packet[:-AUTH_BYTES], packet[-AUTH_BYTES:]
+    enc_key, mac_key = _derive_keys(key)
+    expected_tag = hmac.new(mac_key, body, hashlib.sha256).digest()[:AUTH_BYTES]
+    if not hmac.compare_digest(received_tag, expected_tag):
+        raise ValueError("Autenticación HMAC inválida")
+    header = body[: HEADER_STRUCT.size]
+    ciphertext = body[HEADER_STRUCT.size :]
+    magic, version, kind, uid_bytes = HEADER_STRUCT.unpack(header)
+    if magic != MAGIC or version != VERSION:
+        raise ValueError("Protocolo LoRa no compatible")
+    plaintext = _xor_keystream(enc_key, header, ciphertext)
+    return kind, str(uuid.UUID(bytes=uid_bytes)), plaintext
+
+
+def encode_map_meta(
+    *,
+    message_uid: str,
+    node: int,
+    floor_id: int,
+    grid_cols: int,
+    grid_rows: int,
+    zone_x: int,
+    zone_y: int,
+    zone_w: int,
+    zone_h: int,
+    map_w: int,
+    map_h: int,
+    total_chunks: int,
+    key: bytes,
+) -> bytes:
+    plaintext = MAP_META_STRUCT.pack(
+        node & 0xFF,
+        grid_cols & 0xFF,
+        grid_rows & 0xFF,
+        zone_x & 0xFF,
+        zone_y & 0xFF,
+        zone_w & 0xFF,
+        zone_h & 0xFF,
+        map_w & 0xFF,
+        map_h & 0xFF,
+        total_chunks & 0xFF,
+        floor_id & 0xFFFF,
+        b"\x00" * 6,
+    )
+    return _seal_raw(MAP_META, message_uid, plaintext, key)
+
+
+def encode_map_chunk(
+    *,
+    message_uid: str,
+    node: int,
+    chunk_index: int,
+    data: bytes,
+    key: bytes,
+) -> bytes:
+    padded = (data[:MAP_CHUNK_DATA_BYTES]).ljust(MAP_CHUNK_DATA_BYTES, b"\x00")
+    plaintext = MAP_CHUNK_STRUCT.pack(node & 0xFF, chunk_index & 0xFF, padded)
+    return _seal_raw(MAP_CHUNK, message_uid, plaintext, key)
+
+
+def unpack_map_meta(plaintext: bytes) -> dict[str, int]:
+    node, cols, rows, zx, zy, zw, zh, mw, mh, chunks, floor_id, _ = MAP_META_STRUCT.unpack(plaintext)
+    return {
+        "node": node,
+        "floor_id": floor_id,
+        "grid_cols": cols,
+        "grid_rows": rows,
+        "zone_x": zx,
+        "zone_y": zy,
+        "zone_w": zw,
+        "zone_h": zh,
+        "map_w": mw,
+        "map_h": mh,
+        "total_chunks": chunks,
+    }
+
+
+def unpack_map_chunk(plaintext: bytes) -> dict[str, Any]:
+    node, idx, data = MAP_CHUNK_STRUCT.unpack(plaintext)
+    return {"node": node, "chunk_index": idx, "data": data}

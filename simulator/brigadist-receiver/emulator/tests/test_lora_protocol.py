@@ -4,7 +4,16 @@ import unittest
 import uuid
 from pathlib import Path
 
-from app.core.lora_protocol import ALERT, READING, LoRaFrame, decode, encode
+from app.core.lora_protocol import (
+    ALERT,
+    MAP_CHUNK_DATA_BYTES,
+    READING,
+    LoRaFrame,
+    decode,
+    encode,
+    encode_map_chunk,
+    encode_map_meta,
+)
 from app.negocio.brigadist_service import (
     BrigadistService,
     classify_proximity,
@@ -134,12 +143,17 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
                 found = service.radar_nodes(only_emergency=True, query="hotspot")
                 self.assertEqual([n["node"] for n in found], [1])
 
-                # Simular que el brigadista se acerca al nodo 1 -> cambia tendencia a APPROACHING.
+                # Simular que el brigadista se acerca al nodo 1 -> valor exacto (-62 dBm = MUY_CERCA)
+                # y se refleja de inmediato en tendencia y gráfica RSSI.
                 sig = service.set_simulated_signal(1, -62.0, 8.5)
                 self.assertEqual(sig["trend"], "APPROACHING")
+                self.assertEqual(sig["rssi_dbm"], -62.0)
                 updated = service.radar_nodes(only_emergency=True, query="NODE-1")[0]
                 self.assertEqual(updated["trend"], "APPROACHING")
-                self.assertEqual(updated["proximity_band"], "CERCA")
+                self.assertEqual(updated["proximity_band"], "MUY_CERCA")
+                self.assertEqual(updated["rssi_dbm"], -62.0)
+                rssi_chart = service.node_metrics(1)["rssi_series"]
+                self.assertEqual(rssi_chart[-1]["rssi_dbm"], -62.0)
             finally:
                 service.close()
 
@@ -185,6 +199,62 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
                 self.assertAlmostEqual(amg_metrics["maximum_c"]["latest_value"], 46.5, places=1)
                 self.assertEqual(amg_metrics["hot_pixels"]["latest_value"], 12.0)
                 self.assertEqual(len(result["rssi_series"]), 4)
+            finally:
+                service.close()
+
+    def test_schematic_map_reconstructs_32x24_walls_and_zone_over_lora(self) -> None:
+        key = b"map-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+            )
+            try:
+                # 96 bytes = 32x24 bits con paredes en la primera fila (4 bytes 0xFF).
+                bitmap = bytes([0xFF, 0xFF, 0xFF, 0xFF] + [0x00] * 92)
+                meta_pkt = encode_map_meta(
+                    message_uid=str(uuid.uuid4()),
+                    node=1,
+                    floor_id=2,
+                    grid_cols=6,
+                    grid_rows=4,
+                    zone_x=1,
+                    zone_y=1,
+                    zone_w=2,
+                    zone_h=2,
+                    map_w=32,
+                    map_h=24,
+                    total_chunks=6,
+                    key=key,
+                )
+                self.assertEqual(len(meta_pkt), 46)
+                self.assertIsNotNone(service._receive(meta_pkt, ("127.0.0.1", 53001)))
+
+                for idx in range(6):
+                    chunk = bitmap[idx * MAP_CHUNK_DATA_BYTES : (idx + 1) * MAP_CHUNK_DATA_BYTES]
+                    pkt = encode_map_chunk(
+                        message_uid=str(uuid.uuid4()),
+                        node=1,
+                        chunk_index=idx,
+                        data=chunk,
+                        key=key,
+                    )
+                    self.assertEqual(len(pkt), 46)
+                    self.assertIsNotNone(service._receive(pkt, ("127.0.0.1", 53001)))
+
+                m = service.node_map(1)
+                self.assertTrue(m["has_map"])
+                self.assertTrue(m["complete"])
+                self.assertEqual((m["map_w"], m["map_h"]), (32, 24))
+                self.assertEqual((m["grid_cols"], m["grid_rows"]), (6, 4))
+                self.assertEqual((m["zone_x"], m["zone_y"], m["zone_w"], m["zone_h"]), (1, 1, 2, 2))
+                self.assertEqual(m["rows"][0], "1" * 32)
+                self.assertEqual(m["rows"][1], "0" * 32)
             finally:
                 service.close()
 

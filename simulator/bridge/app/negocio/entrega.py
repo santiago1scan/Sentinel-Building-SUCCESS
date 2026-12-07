@@ -5,7 +5,7 @@ Orden (igual que bridge_service.py): REST en tiempo real; MQTT para lo pendiente
 """
 
 import json
-from typing import Any
+from typing import Any, Callable
 
 from app.core.tiempo import now_utc
 from app.datos.canales.lora_virtual import LoraCanal
@@ -39,6 +39,7 @@ class Entregador:
         malla: ServicioMallaVecinos | None = None,
         brigadista: ColaLoraBrigadista | None = None,
         nodo_propio: str = "",
+        esquema_plano: Callable[[], dict[str, Any] | None] | None = None,
     ) -> None:
         self._outbox = outbox
         self._bitacora = bitacora
@@ -49,6 +50,7 @@ class Entregador:
         self._malla = malla
         self._brigadista = brigadista
         self._nodo_propio = nodo_propio
+        self._esquema_plano = esquema_plano
         self._rest_autorizado: bool | None = None
         self._ultimo_error_rest: str | None = None
         self._ultimas: dict[str, str | None] = {
@@ -213,16 +215,21 @@ class Entregador:
         return self._brigadista is not None
 
     def enviar_lora_crudos(self, lecturas: list[dict[str, Any]]) -> int:
-        """Envía solo datos crudos por métrica al receptor del brigadista (sin promedios)."""
+        """Envía solo datos crudos por métrica al receptor del brigadista (sin promedios) y el mapa esquemático."""
         if self._brigadista is None:
             return 0
         frames = self._brigadista.encolar_lecturas_crudas(lecturas)
-        if frames:
+        map_packets = 0
+        if self._esquema_plano is not None:
+            esquema = self._esquema_plano()
+            if esquema is not None:
+                map_packets = self._brigadista.encolar_mapa_esquematico(esquema)
+        if frames or map_packets:
             self._ultimas["lora"] = now_utc()
             alerts = sum(1 for f in frames if f.frame_type == 1)
             self._bitacora.log(
                 "INFO",
-                f"LoRa Brigadista crudos encolados total={len(frames)} alertas={alerts}",
+                f"LoRa Brigadista crudos encolados total={len(frames)} alertas={alerts} mapa_tramas={map_packets}",
             )
         return len(frames)
 

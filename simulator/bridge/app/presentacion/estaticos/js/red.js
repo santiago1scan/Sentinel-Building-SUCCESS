@@ -152,6 +152,17 @@
     return d.en_uso ? (TITULOS[d.estado] || d.estado) : "Sin envíos recientes";
   }
 
+  function pintarSeccionPlano(d) {
+    const seccion = document.getElementById("seccionPlano");
+    if (!seccion) return;
+    const conectadoBackend = Boolean(d && d.canales && d.canales.rest && d.canales.rest.conectado === true);
+    const estabaOculta = seccion.hidden;
+    seccion.hidden = !conectadoBackend;
+    if (conectadoBackend && estabaOculta && typeof window.__sincronizarPlanoAuto === "function") {
+      window.__sincronizarPlanoAuto();
+    }
+  }
+
   async function actualizar() {
     try {
       const r = await fetch("/api/conectividad", { cache: "no-store" });
@@ -161,6 +172,7 @@
       pintarCanales(d.canales, d.relay_vecino);
       pintarAvisos(d);
       pintarMalla(d.malla);
+      pintarSeccionPlano(d);
     } catch (e) {
       pintar("sin_conexion", "Sin conexión", "El bridge no responde");
       pintarCanales(
@@ -169,6 +181,7 @@
       );
       pintarAvisos({ modo_relay: false, alertas: [] });
       pintarMalla(null);
+      pintarSeccionPlano(null);
     }
   }
 

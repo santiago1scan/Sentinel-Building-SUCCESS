@@ -57,6 +57,23 @@ class BrigadistSqliteRepo:
                 source TEXT NOT NULL,
                 reason TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS node_maps (
+                node INTEGER PRIMARY KEY,
+                floor_id INTEGER NOT NULL DEFAULT 0,
+                grid_cols INTEGER NOT NULL DEFAULT 6,
+                grid_rows INTEGER NOT NULL DEFAULT 4,
+                zone_x INTEGER NOT NULL DEFAULT 0,
+                zone_y INTEGER NOT NULL DEFAULT 0,
+                zone_w INTEGER NOT NULL DEFAULT 2,
+                zone_h INTEGER NOT NULL DEFAULT 2,
+                map_w INTEGER NOT NULL DEFAULT 32,
+                map_h INTEGER NOT NULL DEFAULT 24,
+                total_chunks INTEGER NOT NULL DEFAULT 6,
+                chunks_mask INTEGER NOT NULL DEFAULT 0,
+                bitmap_blob BLOB NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         self._ensure_signal_columns()
@@ -184,6 +201,106 @@ class BrigadistSqliteRepo:
             ).fetchone()[0]
             invalid = self._con.execute("SELECT COUNT(*) FROM security_errors").fetchone()[0]
             return {"alerts": alerts, "readings": readings, "invalid_frames": invalid}
+
+    def save_map_meta(self, meta: dict[str, Any], updated_at: str) -> None:
+        map_w = max(1, int(meta.get("map_w") or 32))
+        map_h = max(1, int(meta.get("map_h") or 24))
+        total_bytes = (map_w * map_h + 7) // 8
+        with self._lock:
+            existing = self._con.execute(
+                "SELECT bitmap_blob, map_w, map_h, chunks_mask FROM node_maps WHERE node = ?",
+                (int(meta["node"]),),
+            ).fetchone()
+            if existing and int(existing["map_w"]) == map_w and int(existing["map_h"]) == map_h:
+                bitmap = bytes(existing["bitmap_blob"])
+                chunks_mask = int(existing["chunks_mask"])
+            else:
+                bitmap = bytes(total_bytes)
+                chunks_mask = 0
+            self._con.execute(
+                """
+                INSERT INTO node_maps (
+                    node, floor_id, grid_cols, grid_rows, zone_x, zone_y, zone_w, zone_h,
+                    map_w, map_h, total_chunks, chunks_mask, bitmap_blob, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(node) DO UPDATE SET
+                    floor_id = excluded.floor_id,
+                    grid_cols = excluded.grid_cols,
+                    grid_rows = excluded.grid_rows,
+                    zone_x = excluded.zone_x,
+                    zone_y = excluded.zone_y,
+                    zone_w = excluded.zone_w,
+                    zone_h = excluded.zone_h,
+                    map_w = excluded.map_w,
+                    map_h = excluded.map_h,
+                    total_chunks = excluded.total_chunks,
+                    chunks_mask = excluded.chunks_mask,
+                    bitmap_blob = excluded.bitmap_blob,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    int(meta["node"]),
+                    int(meta.get("floor_id") or 0),
+                    int(meta.get("grid_cols") or 6),
+                    int(meta.get("grid_rows") or 4),
+                    int(meta.get("zone_x") or 0),
+                    int(meta.get("zone_y") or 0),
+                    int(meta.get("zone_w") or 2),
+                    int(meta.get("zone_h") or 2),
+                    map_w,
+                    map_h,
+                    int(meta.get("total_chunks") or 6),
+                    chunks_mask,
+                    bitmap,
+                    updated_at,
+                ),
+            )
+            self._con.commit()
+
+    def save_map_chunk(self, node: int, chunk_index: int, data: bytes, updated_at: str) -> None:
+        with self._lock:
+            row = self._con.execute(
+                "SELECT map_w, map_h, total_chunks, chunks_mask, bitmap_blob FROM node_maps WHERE node = ?",
+                (node,),
+            ).fetchone()
+            if row is None:
+                map_w, map_h, total_chunks = 32, 24, 6
+                total_bytes = (map_w * map_h + 7) // 8
+                bitmap = bytearray(total_bytes)
+                chunks_mask = 0
+                self._con.execute(
+                    """
+                    INSERT INTO node_maps (
+                        node, floor_id, grid_cols, grid_rows, zone_x, zone_y, zone_w, zone_h,
+                        map_w, map_h, total_chunks, chunks_mask, bitmap_blob, updated_at
+                    ) VALUES (?, 0, 6, 4, 0, 0, 2, 2, ?, ?, ?, 0, ?, ?)
+                    """,
+                    (node, map_w, map_h, total_chunks, bytes(bitmap), updated_at),
+                )
+            else:
+                map_w, map_h = int(row["map_w"]), int(row["map_h"])
+                total_bytes = (map_w * map_h + 7) // 8
+                bitmap = bytearray(bytes(row["bitmap_blob"]).ljust(total_bytes, b"\x00")[:total_bytes])
+                chunks_mask = int(row["chunks_mask"])
+
+            offset = chunk_index * 16
+            if 0 <= offset < len(bitmap):
+                end = min(len(bitmap), offset + len(data))
+                bitmap[offset:end] = data[: end - offset]
+                chunks_mask |= 1 << chunk_index
+                self._con.execute(
+                    "UPDATE node_maps SET chunks_mask = ?, bitmap_blob = ?, updated_at = ? WHERE node = ?",
+                    (chunks_mask, bytes(bitmap), updated_at, node),
+                )
+            self._con.commit()
+
+    def get_node_map(self, node: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._con.execute(
+                "SELECT * FROM node_maps WHERE node = ?",
+                (node,),
+            ).fetchone()
+            return dict(row) if row is not None else None
 
     def close(self) -> None:
         with self._lock:

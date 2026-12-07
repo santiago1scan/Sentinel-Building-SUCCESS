@@ -11,9 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app.core.firebase_auth import FirebaseUser
+from app.negocio.plano import ServicioPlano
 from app.negocio.registro_nodo import RegistroError, ServicioRegistro
 from app.presentacion.auth import require_user
-from app.presentacion.dependencias import get_registro
+from app.presentacion.dependencias import get_plano, get_registro
 from app.presentacion.plantillas import plantillas
 from app.presentacion.schemas import RegistroIn
 
@@ -34,13 +35,29 @@ def estado_registro(
     return registro.consultar()
 
 
+def _extraer_bearer(request: Request) -> str | None:
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip() or None
+    return None
+
+
 @router.post("/api/registro", status_code=202)
 def solicitar_registro(
+    request: Request,
     cuerpo: RegistroIn,
     _usuario: FirebaseUser = Depends(require_user),
     registro: ServicioRegistro = Depends(get_registro),
+    plano: ServicioPlano = Depends(get_plano),
 ) -> dict[str, Any]:
     try:
-        return registro.solicitar(cuerpo.name.strip(), cuerpo.building_id, cuerpo.zone_id)
+        resultado = registro.solicitar(cuerpo.name.strip(), cuerpo.building_id, cuerpo.zone_id)
     except RegistroError as exc:
         raise HTTPException(status_code=exc.estado_http, detail=exc.mensaje) from exc
+    bearer = _extraer_bearer(request)
+    if bearer and plano.metadata()["has_plan"]:
+        resultado = {
+            **resultado,
+            "plano": plano.sincronizar_subida(bearer, zone_id=cuerpo.zone_id),
+        }
+    return resultado

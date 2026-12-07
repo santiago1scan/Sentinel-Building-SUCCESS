@@ -16,14 +16,20 @@ from app.core.lora_protocol import (
     ALERT,
     EVENT_NAMES,
     HUMAN_ACK,
+    MAP_CHUNK,
+    MAP_META,
     RADIO_ACK,
     READING,
     SENSOR_NAMES,
     SENSORS,
+    LoRaFrame,
     acknowledgment,
     decode,
+    decode_envelope,
     encode,
     resolve_metric_meta,
+    unpack_map_chunk,
+    unpack_map_meta,
     unscale_metric_value,
 )
 from app.core.time_utils import utc_now
@@ -102,6 +108,7 @@ class BrigadistService:
         self.sources: dict[str, tuple[str, int]] = {}
         self.frames: dict[str, Any] = {}
         self._signal_history: dict[int, deque[float]] = {}
+        self._rssi_timeline: dict[int, deque[dict[str, Any]]] = {}
         self._simulated_signals: dict[int, tuple[float, float]] = {}
         self.lock = threading.RLock()
         self.invalid_frames = 0
@@ -143,16 +150,27 @@ class BrigadistService:
             resolved_snr = round(max(-10.0, min(12.0, (clamped_rssi + 112.0) * 0.22)), 1)
         else:
             resolved_snr = round(max(-20.0, min(20.0, float(snr_db))), 1)
+        now_iso = utc_now()
         with self.lock:
-            self._simulated_signals[node] = (clamped_rssi, resolved_snr)
             hist = self._signal_history.setdefault(node, deque(maxlen=_SIGNAL_WINDOW))
+            prev_val = hist[-1] if hist else None
+            # En modo simulado conservamos solo la muestra previa + la nueva para que la tendencia sea
+            # exacta y el valor activo refleje de inmediato lo que eligió el usuario (sin inercia de 4 muestras viejas).
+            hist.clear()
+            if prev_val is not None:
+                hist.append(prev_val)
             hist.append(clamped_rssi)
-            smoothed, trend, trend_label = compute_signal_trend(list(hist))
-            band, label, ring = classify_proximity(smoothed, resolved_snr)
+            self._simulated_signals[node] = (clamped_rssi, resolved_snr)
+
+            timeline = self._rssi_timeline.setdefault(node, deque(maxlen=60))
+            timeline.append({"t": now_iso, "rssi_dbm": clamped_rssi, "snr_db": resolved_snr})
+
+            _, trend, trend_label = compute_signal_trend(list(hist))
+            band, label, ring = classify_proximity(clamped_rssi, resolved_snr)
         return {
             "node": node,
             "rssi_dbm": clamped_rssi,
-            "rssi_smoothed_dbm": smoothed,
+            "rssi_smoothed_dbm": clamped_rssi,
             "snr_db": resolved_snr,
             "proximity_band": band,
             "proximity_label": label,
@@ -170,20 +188,36 @@ class BrigadistService:
         snr_db: float | None = None,
     ) -> bytes | None:
         try:
-            frame = decode(packet, self.key)
+            kind, msg_uid, plaintext = decode_envelope(packet, self.key)
         except ValueError as exc:
             with self.lock:
                 self.invalid_frames += 1
             self.repo.log_security_error(utc_now(), f"{source[0]}:{source[1]}", str(exc))
             return None
 
-        if frame.frame_type not in (ALERT, READING):
+        if kind == MAP_META:
+            meta = unpack_map_meta(plaintext)
+            self.repo.save_map_meta(meta, utc_now())
+            ack_frame = LoRaFrame(RADIO_ACK, msg_uid, meta["node"], 0, 0, 0, 0, 0, 0, 0)
+            return encode(ack_frame, self.key)
+
+        if kind == MAP_CHUNK:
+            chunk = unpack_map_chunk(plaintext)
+            self.repo.save_map_chunk(chunk["node"], chunk["chunk_index"], chunk["data"], utc_now())
+            ack_frame = LoRaFrame(RADIO_ACK, msg_uid, chunk["node"], 0, 0, 0, 0, 0, 0, 0)
+            return encode(ack_frame, self.key)
+
+        if kind not in (ALERT, READING):
             return None
+
+        frame = decode(packet, self.key)
 
         with self.lock:
             resolved_rssi, resolved_snr = self._resolve_signal(frame.node, rssi_dbm, snr_db)
             hist = self._signal_history.setdefault(frame.node, deque(maxlen=_SIGNAL_WINDOW))
             hist.append(resolved_rssi)
+            timeline = self._rssi_timeline.setdefault(frame.node, deque(maxlen=60))
+            timeline.append({"t": utc_now(), "rssi_dbm": resolved_rssi, "snr_db": resolved_snr})
 
         metric_id, metric_meta = resolve_metric_meta(frame.sensor, frame.metric)
         value_real = unscale_metric_value(frame.sensor, metric_id, frame.value_scaled)
@@ -293,7 +327,9 @@ class BrigadistService:
                 )
 
                 smoothed_rssi, trend, trend_label = compute_signal_trend(samples)
-                band, band_label, ring = classify_proximity(smoothed_rssi, latest_snr)
+                # Si hay señal simulada activa, usamos su valor exacto en el radar y slider.
+                effective_rssi = sim_override[0] if sim_override is not None else smoothed_rssi
+                band, band_label, ring = classify_proximity(effective_rssi, latest_snr)
 
                 active_ref = latest_alert or latest
                 item = {
@@ -321,8 +357,8 @@ class BrigadistService:
                     "battery_mv": latest["battery_mv"],
                     "last_seen_at": latest["received_at"],
                     "sequence": latest["sequence"],
-                    "rssi_dbm": latest_rssi,
-                    "rssi_smoothed_dbm": smoothed_rssi,
+                    "rssi_dbm": effective_rssi if sim_override is not None else latest_rssi,
+                    "rssi_smoothed_dbm": effective_rssi,
                     "snr_db": latest_snr,
                     "proximity_band": band,
                     "proximity_label": band_label,
@@ -434,12 +470,57 @@ class BrigadistService:
             )
         sensors_list.sort(key=lambda s: (0 if s["has_alert"] else 1, SENSORS.get(s["sensor"], 99)))
 
+        with self.lock:
+            live_timeline = list(self._rssi_timeline.get(node, ()))
+        final_rssi_series = live_timeline if live_timeline else rssi_series[-60:]
+
         return {
             "node": node,
             "node_code": f"NODE-{node}",
             "zone": ZONE_BY_NODE.get(node, f"ZONE-F{node}"),
             "sensors": sensors_list,
-            "rssi_series": rssi_series[-60:],
+            "rssi_series": final_rssi_series[-60:],
+        }
+
+    def node_map(self, node: int) -> dict[str, Any]:
+        """Devuelve la matriz esquemática de paredes (32x24) y la zona recibida por LoRa."""
+        row = self.repo.get_node_map(node)
+        if row is None:
+            return {"has_map": False, "node": node, "node_code": f"NODE-{node}"}
+        map_w = int(row["map_w"])
+        map_h = int(row["map_h"])
+        total_chunks = int(row["total_chunks"])
+        mask = int(row["chunks_mask"])
+        received_chunks = bin(mask).count("1")
+        bitmap = bytes(row["bitmap_blob"])
+        rows: list[str] = []
+        for y in range(map_h):
+            line_chars: list[str] = []
+            for x in range(map_w):
+                idx = y * map_w + x
+                byte_idx = idx // 8
+                bit = (bitmap[byte_idx] >> (7 - (idx % 8))) & 1 if byte_idx < len(bitmap) else 0
+                line_chars.append("1" if bit else "0")
+            rows.append("".join(line_chars))
+        return {
+            "has_map": True,
+            "node": node,
+            "node_code": f"NODE-{node}",
+            "zone": ZONE_BY_NODE.get(node, f"ZONE-F{node}"),
+            "floor_id": int(row["floor_id"]),
+            "grid_cols": int(row["grid_cols"]),
+            "grid_rows": int(row["grid_rows"]),
+            "zone_x": int(row["zone_x"]),
+            "zone_y": int(row["zone_y"]),
+            "zone_w": int(row["zone_w"]),
+            "zone_h": int(row["zone_h"]),
+            "map_w": map_w,
+            "map_h": map_h,
+            "total_chunks": total_chunks,
+            "received_chunks": received_chunks,
+            "complete": received_chunks >= total_chunks,
+            "rows": rows,
+            "updated_at": row["updated_at"],
         }
 
     def snapshot(self) -> list[dict[str, Any]]:

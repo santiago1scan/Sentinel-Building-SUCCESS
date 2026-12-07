@@ -25,9 +25,8 @@ class VirtualSX1262:
         self.running = True
         threading.Thread(target=self._listen, daemon=True).start()
 
-    def transmit(self, frame: LoRaFrame) -> dict[str, float | int | str]:
-        packet = encode(frame, self.key)
-        latency_ms = random.randint(80, 240)
+    def transmit_raw(self, packet: bytes) -> dict[str, float | int | str]:
+        latency_ms = random.randint(40, 120)
         time.sleep(latency_ms / 1000)
         dropped = random.random() < self.loss_rate
         if not dropped:
@@ -39,6 +38,9 @@ class VirtualSX1262:
             "snr_db": round(random.uniform(2.0, 9.0), 1),
             "result": "DROPPED" if dropped else "TRANSMITTED",
         }
+
+    def transmit(self, frame: LoRaFrame) -> dict[str, float | int | str]:
+        return self.transmit_raw(encode(frame, self.key))
 
     def _listen(self) -> None:
         while self.running:

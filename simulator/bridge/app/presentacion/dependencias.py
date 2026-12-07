@@ -3,6 +3,7 @@ from fastapi import Request
 from app.negocio.conectividad import ServicioConectividad
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
+from app.negocio.plano import ServicioPlano
 from app.negocio.registro_nodo import ServicioRegistro
 
 
@@ -20,3 +21,7 @@ def get_registro(request: Request) -> ServicioRegistro:
 
 def get_conectividad(request: Request) -> ServicioConectividad:
     return request.app.state.contenedor.conectividad
+
+
+def get_plano(request: Request) -> ServicioPlano:
+    return request.app.state.contenedor.plano

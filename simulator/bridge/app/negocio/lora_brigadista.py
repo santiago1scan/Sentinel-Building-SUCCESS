@@ -19,17 +19,21 @@ from app.core.lora_protocol import (
     ALERT,
     DEFAULT_METRIC_BY_SENSOR,
     EVENTS,
+    MAP_CHUNK_DATA_BYTES,
     METRIC_IDS_BY_SENSOR_KEY,
     METRICS,
     READING,
     SENSORS,
     LoRaFrame,
+    encode_map_chunk,
+    encode_map_meta,
     scale_metric_value,
 )
 from app.datos.canales.lora_udp import VirtualSX1262
 
 PRIORITY_ALERT = 0
 PRIORITY_READING = 1
+PRIORITY_MAP = 2
 
 
 def _node_number(node_code: str) -> int:
@@ -190,11 +194,14 @@ class ColaLoraBrigadista:
         loss_rate: float = 0.0,
     ) -> None:
         self.node_code = node_code
+        self._key = key
         self.acks: dict[str, str] = {}
         self.transmitted: list[LoRaFrame] = []
         self._seq = itertools.count(1)
         self._order = itertools.count(1)
-        self._queue: queue.PriorityQueue[tuple[int, int, LoRaFrame | None]] = queue.PriorityQueue()
+        self._queue: queue.PriorityQueue[tuple[int, int, LoRaFrame | bytes | None]] = queue.PriorityQueue()
+        self._last_map_signature: str | None = None
+        self._last_map_sent_at: float = 0.0
         self._running = True
         self._channel = VirtualSX1262(
             _node_number(node_code),
@@ -234,18 +241,68 @@ class ColaLoraBrigadista:
             queued.append(frame)
         return queued
 
+    def encolar_mapa_esquematico(
+        self,
+        esquema: dict[str, Any],
+        *,
+        min_interval_s: float = 45.0,
+    ) -> int:
+        """Encola 1 trama MAP_META + 6 tramas MAP_CHUNK (96 B = 32x24 bits) en prioridad baja."""
+        bitmap: bytes = esquema.get("bitmap_bytes") or b""
+        if not bitmap:
+            return 0
+        signature = f"{esquema.get('updated_at')}:{len(bitmap)}"
+        now = time.monotonic()
+        if signature == self._last_map_signature and (now - self._last_map_sent_at) < min_interval_s:
+            return 0
+        self._last_map_signature = signature
+        self._last_map_sent_at = now
+
+        node_num = _node_number(self.node_code)
+        total_chunks = (len(bitmap) + MAP_CHUNK_DATA_BYTES - 1) // MAP_CHUNK_DATA_BYTES
+        meta_pkt = encode_map_meta(
+            message_uid=str(uuid.uuid4()),
+            node=node_num,
+            floor_id=int(esquema.get("floor_id") or 0),
+            grid_cols=int(esquema.get("grid_cols") or 6),
+            grid_rows=int(esquema.get("grid_rows") or 4),
+            zone_x=int(esquema.get("zone_x") or 0),
+            zone_y=int(esquema.get("zone_y") or 0),
+            zone_w=int(esquema.get("zone_w") or 2),
+            zone_h=int(esquema.get("zone_h") or 2),
+            map_w=int(esquema.get("map_w") or 32),
+            map_h=int(esquema.get("map_h") or 24),
+            total_chunks=total_chunks,
+            key=self._key,
+        )
+        self._queue.put((PRIORITY_MAP, next(self._order), meta_pkt))
+        for idx in range(total_chunks):
+            chunk = bitmap[idx * MAP_CHUNK_DATA_BYTES : (idx + 1) * MAP_CHUNK_DATA_BYTES]
+            chunk_pkt = encode_map_chunk(
+                message_uid=str(uuid.uuid4()),
+                node=node_num,
+                chunk_index=idx,
+                data=chunk,
+                key=self._key,
+            )
+            self._queue.put((PRIORITY_MAP, next(self._order), chunk_pkt))
+        return 1 + total_chunks
+
     def _drain_loop(self) -> None:
         while self._running:
             try:
-                _, _, frame = self._queue.get(timeout=0.2)
+                _, _, item = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
-            if frame is None:
+            if item is None:
                 self._queue.task_done()
                 break
             try:
-                self._channel.transmit(frame)
-                self.transmitted.append(frame)
+                if isinstance(item, bytes):
+                    self._channel.transmit_raw(item)
+                else:
+                    self._channel.transmit(item)
+                    self.transmitted.append(item)
             finally:
                 self._queue.task_done()
 
@@ -256,7 +313,7 @@ class ColaLoraBrigadista:
 
     def close(self) -> None:
         self._running = False
-        self._queue.put((PRIORITY_READING + 1, next(self._order), None))
+        self._queue.put((PRIORITY_MAP + 1, next(self._order), None))
         if self._worker.is_alive():
             self._worker.join(timeout=1.5)
         self._channel.close()

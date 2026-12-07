@@ -9,6 +9,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from typing import Any
 
 
@@ -81,4 +82,68 @@ class ConsultaClient:
         except urllib.error.HTTPError as exc:
             return _leer_error(exc)
         except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def obtener_zona(self, zone_id: int, bearer_token: str) -> dict[str, Any]:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/zones/{int(zone_id)}",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                return json.loads(respuesta.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def subir_plano_piso(
+        self,
+        floor_id: int,
+        data: bytes,
+        filename: str,
+        bearer_token: str,
+    ) -> dict[str, Any]:
+        boundary = f"----SentinelBoundary{uuid.uuid4().hex}"
+        safe_name = (filename or "plano.jpg").replace('"', "").replace("\r", "").replace("\n", "")
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
+            f"Content-Type: image/jpeg\r\n\r\n"
+        ).encode("utf-8") + data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        peticion = urllib.request.Request(
+            f"{self.base_url}/floors/{int(floor_id)}/floorplan",
+            data=body,
+            headers={
+                "Authorization": f"Bearer {bearer_token}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+            method="PUT",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=max(self.timeout, 15.0)) as respuesta:
+                return json.loads(respuesta.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def descargar_plano_piso(self, floor_id: int, bearer_token: str) -> bytes | None:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/floors/{int(floor_id)}/floorplan",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=max(self.timeout, 15.0)) as respuesta:
+                return respuesta.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError) as exc:
             raise ConsultaError(None, str(exc)) from exc

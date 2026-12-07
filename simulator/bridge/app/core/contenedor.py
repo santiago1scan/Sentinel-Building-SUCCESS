@@ -12,6 +12,7 @@ from app.datos.repositorios.bitacora_repo import BitacoraRepo
 from app.datos.repositorios.graficas_repo import GraficasRepo
 from app.datos.repositorios.lecturas_repo import LecturasRepo
 from app.datos.repositorios.outbox_repo import OutboxRepo
+from app.datos.repositorios.plano_repo import PlanoRepo
 from app.datos.repositorios.registro_repo import RegistroRepo
 from app.negocio.catalogo import cargar_catalogo
 from app.negocio.conectividad import ServicioConectividad
@@ -20,6 +21,7 @@ from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
 from app.negocio.lora_brigadista import ColaLoraBrigadista
 from app.negocio.malla_vecinos import ServicioMallaVecinos
+from app.negocio.plano import ServicioPlano
 from app.negocio.registro_nodo import ServicioRegistro
 
 
@@ -31,6 +33,7 @@ class Contenedor:
     graficas: ServicioGraficas
     registro: ServicioRegistro
     conectividad: ServicioConectividad
+    plano: ServicioPlano
     malla: ServicioMallaVecinos | None = None
     brigadista: ColaLoraBrigadista | None = None
 
@@ -101,6 +104,8 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
             f"LoRa Brigadista activo hacia {ajustes.lora_receiver_host}:{ajustes.lora_receiver_port}",
         )
 
+    consulta_client = ConsultaClient(ajustes.consulta_url, ajustes.consulta_timeout)
+    plano = ServicioPlano(PlanoRepo(db), nodo, consulta=consulta_client, registro_repo=registro_repo)
     rest_client = RestClient(ajustes.api_url, ajustes.api_path, ajustes.api_timeout)
     entregador = Entregador(
         outbox=outbox,
@@ -117,6 +122,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         ),
         brigadista=brigadista,
         nodo_propio=nodo,
+        esquema_plano=plano.esquema_lora,
     )
     entregador_ref[0] = entregador
     ingesta = ServicioIngesta(
@@ -131,7 +137,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
     graficas = ServicioGraficas(GraficasRepo(db), nodo)
     registro = ServicioRegistro(
         repo=registro_repo,
-        consulta=ConsultaClient(ajustes.consulta_url, ajustes.consulta_timeout),
+        consulta=consulta_client,
         bitacora=bitacora,
         codigo_nodo=nodo,
         aplicar_credencial=aplicar_credencial,
@@ -177,6 +183,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         graficas=graficas,
         registro=registro,
         conectividad=conectividad,
+        plano=plano,
         malla=malla,
         brigadista=brigadista,
     )
