@@ -53,18 +53,25 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .alert-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;font-size:15px}
 .alert-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
-/* Radar protagonista centrado */
-.radar-hero{background:#0a1711;border:1px solid #2a483a;border-radius:18px;padding:20px;margin-bottom:18px;text-align:center}
-.radar-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;color:#9cb3a6;text-transform:uppercase;letter-spacing:.05em}
-.radar-wrap{width:100%;max-width:460px;margin:0 auto;display:block}
-.radar-note{font-size:12px;color:#8aa396;text-align:center;margin-top:10px;line-height:1.4}
-.legend{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#a8c2b3}
-.legend span{display:flex;align-items:center;gap:6px}
-.lg-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
-.sweep{transform-origin:180px 180px;animation:spin 4.5s linear infinite}
-@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-.blip-pulse{transform-box:fill-box;transform-origin:center;animation:blipPulse 1.4s ease-out infinite}
-@keyframes blipPulse{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.3);opacity:0}}
+/* Panel protagonista de barras de proximidad (1D RSSI/SNR, sin dirección falsa) */
+.radar-hero{background:#0a1711;border:1px solid #2a483a;border-radius:18px;padding:20px;margin-bottom:18px}
+.radar-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:13px;color:#9cb3a6;text-transform:uppercase;letter-spacing:.05em}
+.bars-list{display:grid;gap:14px}
+.bar-card{background:#0c1b14;border:1px solid #2b4a3c;border-radius:14px;padding:15px 16px;cursor:pointer;transition:border-color .15s,transform .12s}
+.bar-card:hover{border-color:#53c987;transform:translateY(-1px)}
+.bar-card.critical{border-color:#d84a4a;background:#1a0f0f}
+.bar-card.confirmed{border-color:#d19a3a;background:#18140c}
+.bar-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bar-node{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bar-metrics{display:flex;align-items:center;gap:10px;font-size:13px;flex-wrap:wrap}
+.bar-segments{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;height:26px;margin:8px 0}
+.bar-seg{border-radius:5px;background:#14261e;border:1px solid #223d31;transition:background .15s,box-shadow .15s}
+.bar-seg.on.low{background:#4b7a62;border-color:#5f9a7c}
+.bar-seg.on.mid{background:#d9a441;border-color:#f0be5b}
+.bar-seg.on.high{background:#57d98c;border-color:#78f0a8;box-shadow:0 0 8px #57d98c55}
+.bar-seg.on.crit{background:#ff5454;border-color:#ff7a7a;box-shadow:0 0 10px #ff545466}
+.bar-scale{display:flex;justify-content:space-between;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#7f9c8d}
+.radar-note{font-size:12px;color:#8aa396;text-align:center;margin-top:12px;line-height:1.4}
 
 /* Control de proximidad (emulador UDP) */
 .prox-panel{background:#0a1711;border:1px solid #2a483a;border-radius:14px;padding:14px 16px;margin-bottom:18px}
@@ -158,19 +165,14 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
     <!-- 1. Alertas / nodos activos ARRIBA del radar -->
     <div id='alerts-above' class='alerts-strip'></div>
 
-    <!-- 2. Radar protagonista centrado -->
+    <!-- 2. Barras de proximidad LoRa (protagonista central) -->
     <div class='radar-hero'>
       <div class='radar-title'>
-        <span>Radar de proximidad LoRa (toca un nodo para entrar)</span>
+        <span>Proximidad por señal LoRa (toca un nodo para entrar)</span>
         <span id='radar-count'>0 nodos</span>
       </div>
-      <svg id='radar-svg' class='radar-wrap' viewBox='0 0 360 360' aria-label='Radar de proximidad LoRa'></svg>
-      <div class='legend'>
-        <span><i class='lg-dot' style='background:#ff5454'></i>Emergencia sin confirmar</span>
-        <span><i class='lg-dot' style='background:#f0b24a'></i>Emergencia confirmada</span>
-        <span><i class='lg-dot' style='background:#57d98c'></i>Normal</span>
-      </div>
-      <div class='radar-note'>Anillos por señal RSSI/SNR (Muy cerca &gt;-65, Cerca -85, Media -105, Lejos). Haz clic en cualquier punto para ver su mapa esquemático y gráficas crudas.</div>
+      <div id='proximity-bars' class='bars-list'></div>
+      <div class='radar-note'>Intensidad relativa por RSSI/SNR (sin dirección X/Y). Haz clic en cualquier barra para ver el mapa esquemático real del piso y las gráficas crudas.</div>
     </div>
 
     <!-- 3. Control de cercanía / lejanía (modo emulador UDP) -->
@@ -282,12 +284,53 @@ function trendHtml(n){
   return `<span class='trend-flat'>• ${esc(n.trend_label)}</span>`;
 }
 
-function ringRadius(ring, rssi){
-  if(typeof rssi === 'number'){
-    const clamped = Math.max(-120, Math.min(-45, rssi));
-    return 30 + ((-45 - clamped) / 75) * 124;
+function proximityLevel(rssi){
+  if(typeof rssi !== 'number') return 4;
+  const clamped = Math.max(-120, Math.min(-48, rssi));
+  return Math.max(1, Math.min(12, Math.round(((clamped + 120) / 72) * 11) + 1));
+}
+
+function renderRadar(nodes){
+  const box = document.getElementById('proximity-bars');
+  document.getElementById('radar-count').textContent = `${nodes.length} ${nodes.length===1?'nodo':'nodos'}`;
+  if(!nodes.length){
+    box.innerHTML = `<div class='empty'>Esperando señal LoRa de nodos…</div>`;
+    return;
   }
-  return [40, 80, 120, 152][(ring || 3) - 1] || 120;
+  box.innerHTML = nodes.map(n=>{
+    const rssi = typeof n.rssi_dbm === 'number' ? n.rssi_dbm : n.rssi_smoothed_dbm;
+    const activeSegs = proximityLevel(rssi);
+    const cls = n.status==='EMERGENCY_WAITING' ? 'critical' : (n.status==='EMERGENCY_CONFIRMED' ? 'confirmed' : '');
+    const segTone = n.in_emergency ? 'crit' : (activeSegs >= 9 ? 'high' : (activeSegs >= 5 ? 'mid' : 'low'));
+    let segs = '';
+    for(let i = 1; i <= 12; i++){
+      segs += `<div class='bar-seg ${i <= activeSegs ? 'on ' + segTone : ''}'></div>`;
+    }
+    const badge = n.status==='EMERGENCY_WAITING'
+      ? `<span class='badge crit'>EMERGENCIA</span>`
+      : (n.status==='EMERGENCY_CONFIRMED'
+          ? `<span class='badge conf'>CONFIRMADA</span>`
+          : `<span class='badge norm'>NORMAL</span>`);
+    const rssiTxt = typeof rssi === 'number' ? `${rssi} dBm` : 'N/A';
+    const snrTxt = typeof n.snr_db === 'number' ? `${n.snr_db} dB` : 'N/A';
+    return `<div class='bar-card ${cls}' onclick='openNodeDetail(${n.node})'>
+      <div class='bar-head'>
+        <div class='bar-node'>${esc(n.node_code)} · ${esc(n.zone)} ${badge}</div>
+        <div class='bar-metrics'>
+          <span class='sig-pill'><b>${esc(n.proximity_label)}</b></span>
+          <span class='sig-pill'>RSSI: <b>${rssiTxt}</b> · SNR: <b>${snrTxt}</b></span>
+          <span>${trendHtml(n)}</span>
+        </div>
+      </div>
+      <div class='bar-segments' role='meter' aria-valuemin='1' aria-valuemax='12' aria-valuenow='${activeSegs}'>${segs}</div>
+      <div class='bar-scale'>
+        <span>Lejos (-120 dBm)</span>
+        <span>Media (-95)</span>
+        <span>Cerca (-75)</span>
+        <span>Muy cerca (-48 dBm)</span>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function renderAlertsAbove(nodes){
@@ -326,58 +369,6 @@ function renderAlertsAbove(nodes){
       </div>
     </div>`;
   }).join('');
-}
-
-function renderRadar(nodes){
-  const svg = document.getElementById('radar-svg');
-  document.getElementById('radar-count').textContent = `${nodes.length} ${nodes.length===1?'nodo':'nodos'}`;
-  const cx = 180, cy = 180;
-  const rings = [
-    {r:42, label:'Muy cerca'},
-    {r:84, label:'Cerca'},
-    {r:126, label:'Media'},
-    {r:164, label:'Lejos'},
-  ];
-  let out = `
-    <defs>
-      <radialGradient id='rg' cx='50%' cy='50%' r='50%'>
-        <stop offset='0%' stop-color='#1d4d38' stop-opacity='0.48'/>
-        <stop offset='100%' stop-color='#07110d' stop-opacity='0.96'/>
-      </radialGradient>
-      <linearGradient id='sw' x1='0%' y1='0%' x2='100%' y2='0%'>
-        <stop offset='0%' stop-color='#53c987' stop-opacity='0'/>
-        <stop offset='100%' stop-color='#53c987' stop-opacity='0.36'/>
-      </linearGradient>
-    </defs>
-    <circle cx='${cx}' cy='${cy}' r='168' fill='url(#rg)' stroke='#2d5442' stroke-width='1.5'/>
-    <line x1='${cx}' y1='12' x2='${cx}' y2='348' stroke='#1f3d2f' stroke-dasharray='3 4'/>
-    <line x1='12' y1='${cy}' x2='348' y2='${cy}' stroke='#1f3d2f' stroke-dasharray='3 4'/>
-    <g class='sweep'>
-      <path d='M${cx},${cy} L${cx},14 A166,166 0 0,1 298,62 Z' fill='url(#sw)'/>
-      <line x1='${cx}' y1='${cy}' x2='${cx}' y2='14' stroke='#69e89c' stroke-opacity='0.65' stroke-width='1.5'/>
-    </g>`;
-  for(const rg of rings){
-    out += `<circle cx='${cx}' cy='${cy}' r='${rg.r}' fill='none' stroke='#284c3c' stroke-width='1'/>`;
-    out += `<text x='${cx + 4}' y='${cy - rg.r + 12}' fill='#7ea391' font-size='10.5' font-family='ui-monospace'>${rg.label}</text>`;
-  }
-  out += `<circle cx='${cx}' cy='${cy}' r='6' fill='#69e89c'/>`;
-
-  nodes.forEach((n)=>{
-    const angleDeg = ((n.node * 137.5) % 360) - 90;
-    const rad = angleDeg * Math.PI / 180;
-    const dist = ringRadius(n.proximity_ring, n.rssi_smoothed_dbm);
-    const x = +(cx + Math.cos(rad) * dist).toFixed(1);
-    const y = +(cy + Math.sin(rad) * dist).toFixed(1);
-    const color = n.status==='EMERGENCY_WAITING' ? '#ff5454' : (n.status==='EMERGENCY_CONFIRMED' ? '#f0b24a' : '#57d98c');
-    out += `<g style='cursor:pointer' onclick='openNodeDetail(${n.node})'>`;
-    if(n.status==='EMERGENCY_WAITING'){
-      out += `<circle class='blip-pulse' cx='${x}' cy='${y}' r='11' fill='none' stroke='${color}' stroke-width='2.2'/>`;
-    }
-    out += `<circle cx='${x}' cy='${y}' r='9' fill='${color}' stroke='#07110d' stroke-width='2'/>`;
-    out += `<text x='${x}' y='${y - 14}' text-anchor='middle' fill='#ffffff' font-size='12' font-weight='800'>NODE-${n.node}</text>`;
-    out += `</g>`;
-  });
-  svg.innerHTML = out;
 }
 
 function renderProximityControls(nodes){
