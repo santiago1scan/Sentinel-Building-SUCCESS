@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
-vi.mock("../../shared/services/buildingsService", () => ({ buildingsService: { getById: vi.fn() } }));
+vi.mock("../../shared/services/buildingsService", () => ({
+  buildingsService: { getById: vi.fn(), update: vi.fn(), uploadPhoto: vi.fn(), deletePhoto: vi.fn() },
+}));
 vi.mock("../../shared/services/zonesService", () => ({ zonesService: { listByBuilding: vi.fn() } }));
-vi.mock("../../features/floors/services/floorsService", () => ({ floorsService: { listByBuilding: vi.fn() } }));
+vi.mock("../../features/floors/services/floorsService", () => ({
+  floorsService: { listByBuilding: vi.fn(), create: vi.fn() },
+}));
 vi.mock("../../shared/services/nodesService", () => ({ nodesService: { list: vi.fn() } }));
 vi.mock("../../features/nodes/hooks/useAlertedNodes", () => ({ useAlertedNodes: vi.fn() }));
 vi.mock("../../features/buildings/organisms/PendingRegistrations/PendingRegistrations", () => ({
@@ -23,6 +27,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/panel/builders/1"]}>
       <Routes>
         <Route path="/panel/builders/:buildingId" element={<BuildingDetailPage />} />
+        <Route path="/panel/builders/:buildingId/edit" element={<div>Editar edificio página</div>} />
         <Route path="/panel/floors/:floorId" element={<div>Detalle del piso</div>} />
       </Routes>
     </MemoryRouter>,
@@ -91,5 +96,16 @@ describe("BuildingDetailPage con alertas", () => {
     // Click fuera del bloque de zonas (ej. en las métricas del card del piso) sí redirige a /panel/floors/1.
     fireEvent.click(screen.getByText("Operación normal"));
     await waitFor(() => expect(screen.getByText("Detalle del piso")).toBeTruthy());
+  });
+
+  it("el enlace Editar edificio redirige a la página dedicada /panel/builders/1/edit", async () => {
+    useAlertedNodes.mockReturnValue({ statusByNode: {}, streamDown: false });
+    renderPage();
+    await screen.findByText("Sentinel Building");
+
+    const editLink = screen.getByRole("link", { name: /Editar edificio/i });
+    expect(editLink.getAttribute("href")).toBe("/panel/builders/1/edit");
+    fireEvent.click(editLink);
+    await waitFor(() => expect(screen.getByText("Editar edificio página")).toBeTruthy());
   });
 });

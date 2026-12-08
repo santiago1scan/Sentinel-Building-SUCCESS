@@ -10,7 +10,9 @@ import NodeDetailPage from "./pages/NodeDetailPage/NodeDetailPage";
 import NodeAlertsHistoryPage from "./pages/NodeAlertsHistoryPage/NodeAlertsHistoryPage";
 import MetricDetailPage from "./pages/MetricDetailPage/MetricDetailPage";
 import BuildingDetailPage from "./pages/BuildingDetailPage/BuildingDetailPage";
+import BuildingEditPage from "./pages/BuildingEditPage/BuildingEditPage";
 import FloorDetailPage from "./pages/FloorDetailPage/FloorDetailPage";
+import FloorEditPage from "./pages/FloorEditPage/FloorEditPage";
 import ZoneGridPage from "./pages/ZoneGridPage/ZoneGridPage";
 import EventsPage from "./pages/EventsPage/EventsPage";
 import HistoryPage from "./pages/HistoryPage/HistoryPage";
@@ -34,7 +36,9 @@ function App() {
           <Route path="panel" element={<PanelPage />} />
           <Route path="panel/builders/create" element={<CreateBuildingPage />} />
           <Route path="panel/builders/:buildingId" element={<BuildingDetailPage />} />
+          <Route path="panel/builders/:buildingId/edit" element={<BuildingEditPage />} />
           <Route path="panel/floors/:floorId" element={<FloorDetailPage />} />
+          <Route path="panel/floors/:floorId/edit" element={<FloorEditPage />} />
           <Route path="panel/zones/:zoneId/grid" element={<ZoneGridPage />} />
           <Route path="panel/nodes/:nodeId" element={<NodeDetailPage />} />
           <Route path="panel/nodes/:nodeId/alerts" element={<NodeAlertsHistoryPage />} />

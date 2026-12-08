@@ -33,6 +33,36 @@
   min-width: 0;
 }
 
+.headerTopRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.editLink:hover {
+  border-color: var(--acid-lime);
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
+}
+
 .name {
   margin: 0;
   font-family: var(--font-display);

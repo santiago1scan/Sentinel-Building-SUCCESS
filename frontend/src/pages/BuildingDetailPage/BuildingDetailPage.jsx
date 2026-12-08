@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
+import { MdEdit } from "react-icons/md";
 import { buildingsService } from "../../shared/services/buildingsService";
 import { zonesService } from "../../shared/services/zonesService";
 import { floorsService } from "../../features/floors/services/floorsService";
@@ -15,7 +16,7 @@ import styles from "./BuildingDetailPage.module.css";
 
 /**
  * Visualiza un edificio: nombre, dirección, foto del edificio y sus pisos con sus zonas en una grilla.
- * Un nodo con alerta abierta se muestra en rojo (o en ámbar si solo tiene avisos técnicos), en vivo.
+ * El botón «Editar edificio» redirige a la página dedicada /panel/builders/:buildingId/edit.
  */
 function BuildingDetailPage() {
   const { buildingId } = useParams();
@@ -58,20 +59,7 @@ function BuildingDetailPage() {
   }
 
   const { building, floors, zones, nodes } = state;
-
-  async function handlePhotoUpload(file) {
-    const updated = await buildingsService.uploadPhoto(building.building_id ?? buildingId, file);
-    setState((prev) => (prev.status === "ready" ? { ...prev, building: updated } : prev));
-  }
-
-  async function handlePhotoDelete() {
-    await buildingsService.deletePhoto(building.building_id ?? buildingId);
-    setState((prev) =>
-      prev.status === "ready"
-        ? { ...prev, building: { ...prev.building, photo_url: null } }
-        : prev,
-    );
-  }
+  const resolvedBuildingId = building.building_id ?? buildingId;
 
   function handleFloorUpdated(updatedFloor, clearedZoneIds = []) {
     setState((prev) =>
@@ -92,7 +80,6 @@ function BuildingDetailPage() {
     );
   }
 
-  // Nodos agrupados por zona: cada zona muestra los suyos.
   const zoneIds = new Set(zones.map((z) => z.zone_id));
   const nodesByZone = {};
   let buildingNodesCount = 0;
@@ -113,16 +100,19 @@ function BuildingDetailPage() {
           className={styles.photoBox}
           imageUrl={building.photo_url}
           alt={`Foto de ${building.name}`}
-          label="Subir foto"
-          replaceLabel="Cambiar foto"
-          hint=".jpg · Máx. 5 MB"
           fit="cover"
-          onUpload={handlePhotoUpload}
-          onDelete={handlePhotoDelete}
+          readOnly
+          emptyMessage="Sin foto · Pulsa «Editar edificio» para subir una"
         />
 
         <div className={styles.headerInfo}>
-          <EyebrowLabel>Edificio monitoreado · ID {building.building_id ?? buildingId}</EyebrowLabel>
+          <div className={styles.headerTopRow}>
+            <EyebrowLabel>Edificio monitoreado · ID {resolvedBuildingId}</EyebrowLabel>
+            <Link to={`/panel/builders/${resolvedBuildingId}/edit`} className={styles.editLink}>
+              <MdEdit aria-hidden="true" />
+              Editar edificio
+            </Link>
+          </div>
           <h2 className={styles.name}>{building.name}</h2>
           <p className={styles.address}>{building.address || "Sin dirección"}</p>
 

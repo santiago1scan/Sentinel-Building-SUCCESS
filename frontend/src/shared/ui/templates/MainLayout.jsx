@@ -26,7 +26,7 @@ function MainLayout({ children, title, subtitle }) {
       <PanelNavbar onLogout={handleLogout} signingOut={signingOut} />
 
       <main className={styles.mainContent}>
-        <Header title={title} subtitle={subtitle} />
+        {title && <Header title={title} subtitle={subtitle} />}
 
         <div className={styles.pageContent}>
           {children}

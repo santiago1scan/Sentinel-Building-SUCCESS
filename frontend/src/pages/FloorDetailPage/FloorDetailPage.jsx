@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { MdCheck, MdEdit, MdGridOn, MdImage } from "react-icons/md";
+import { Link, useParams } from "react-router";
+import { MdApartment, MdEdit } from "react-icons/md";
 import { floorsService } from "../../features/floors/services/floorsService";
-import { zonesService } from "../../shared/services/zonesService";
+import { buildingsService } from "../../shared/services/buildingsService";
 import { nodesService } from "../../shared/services/nodesService";
 import { alertsService } from "../../shared/services/alertsService";
 import { ApiError } from "../../shared/services/httpClient";
+import { useAuthImage } from "../../shared/hooks/useAuthImage";
 import { useAlertedNodes } from "../../features/nodes/hooks/useAlertedNodes";
 import { getZoneColor } from "../../features/floors/zonePalette";
 import EyebrowLabel from "../../shared/ui/atoms/badges/EyebrowLabel";
 import KpiMetric from "../../shared/ui/atoms/metrics/KpiMetric";
-import Button from "../../shared/ui/atoms/buttons/Button";
 import UploadImage from "../../shared/ui/molecules/UploadImage/UploadImage";
 import FloorZonesOverlay from "../../features/floors/molecules/FloorZonesOverlay/FloorZonesOverlay";
 import ZoneBox from "../../features/floors/molecules/ZoneBox/ZoneBox";
-import FloorInfoForm from "../../features/floors/molecules/FloorInfoForm/FloorInfoForm";
 import FloorAlertsHistory from "../../features/floors/organisms/FloorAlertsHistory/FloorAlertsHistory";
 import styles from "./FloorDetailPage.module.css";
 
@@ -25,17 +24,16 @@ function getZoneSeverity(zoneNodes = []) {
 }
 
 /**
- * Página dedicada de detalle de un piso (US35 / SCRUM-143..148):
- * - Layout editorial inspirado en estadisticas.png (hero + KPIs + plano interactivo + grid destacado de zonas).
- * - Modo edición bajo demanda ("Editar piso") que desbloquea: edición de info del piso,
- *   edición/eliminación del plano HD y enlaces a la grilla de cada zona.
+ * Página dedicada de monitoreo de un piso (/panel/floors/:floorId):
+ * - Hero editorial (foto del edificio + KPIs + plano HD interactivo).
+ * - Cards destacados de zonas sincronizados por color con el plano.
+ * - Trazabilidad con búsqueda, rango de fechas, orden por columna y paginación.
+ * - Acceso limpio a la página dedicada de edición (/panel/floors/:floorId/edit).
  */
 function FloorDetailPage() {
   const { floorId } = useParams();
-  const navigate = useNavigate();
   const { statusByNode } = useAlertedNodes();
   const [state, setState] = useState({ status: "loading" });
-  const [isEditing, setIsEditing] = useState(false);
   const [activeZoneId, setActiveZoneId] = useState(null);
 
   useEffect(() => {
@@ -45,9 +43,13 @@ function FloorDetailPage() {
       nodesService.list(),
       alertsService.list({ limit: 200 }),
     ])
-      .then(([mapData, allNodes, allAlerts]) => {
+      .then(async ([mapData, allNodes, allAlerts]) => {
         if (!active) return;
         const floor = mapData.floor ?? mapData;
+        const building = floor.building_id
+          ? await buildingsService.getById(floor.building_id).catch(() => null)
+          : null;
+        if (!active) return;
         const zones = mapData.zones ?? [];
         const zoneIds = new Set(zones.map((z) => z.zone_id));
         const nodes = (allNodes ?? []).filter((n) => zoneIds.has(n.zone_id));
@@ -55,7 +57,7 @@ function FloorDetailPage() {
         const alerts = (allAlerts ?? []).filter(
           (a) => nodeIds.has(a.node_id) || zoneIds.has(a.zone_id),
         );
-        setState({ status: "ready", floor, zones, nodes, alerts });
+        setState({ status: "ready", floor, building, zones, nodes, alerts });
       })
       .catch((error) => {
         if (!active) return;
@@ -79,6 +81,9 @@ function FloorDetailPage() {
     return grouped;
   }, [state, statusByNode]);
 
+  const buildingPhotoUrl = state.status === "ready" ? state.building?.photo_url ?? null : null;
+  const buildingPhotoSrc = useAuthImage(buildingPhotoUrl);
+
   if (state.status === "loading") {
     return <p role="status">Cargando piso…</p>;
   }
@@ -97,9 +102,9 @@ function FloorDetailPage() {
     );
   }
 
-  const { floor, zones, nodes, alerts } = state;
+  const { floor, building, zones, nodes, alerts } = state;
+  const resolvedFloorId = floor.floor_id ?? Number(floorId);
   const markedZones = zones.filter((z) => Array.isArray(z.grid_cells) && z.grid_cells.length > 0);
-  const hasMarkedZones = markedZones.length > 0;
   const title = floor.name || `Piso ${floor.level ?? floorId}`;
 
   const alertNodesCount = nodes.filter((n) => statusByNode[n.node_id] === "alert").length;
@@ -114,58 +119,6 @@ function FloorDetailPage() {
     return { zone, nodes: zoneNodes, severity, color };
   });
 
-  async function clearMarkedZones() {
-    if (!hasMarkedZones) return [];
-    await Promise.all(markedZones.map((z) => zonesService.clearGridCells(z.zone_id)));
-    return markedZones.map((z) => z.zone_id);
-  }
-
-  async function handlePlanUpload(file) {
-    const hadPlan = Boolean(floor.floorplan_url);
-    const updated = await floorsService.uploadFloorplan(floor.floor_id ?? floorId, file);
-    const clearedIds = hadPlan && hasMarkedZones ? await clearMarkedZones() : [];
-    setState((prev) =>
-      prev.status === "ready"
-        ? {
-            ...prev,
-            floor: updated,
-            zones:
-              clearedIds.length > 0
-                ? prev.zones.map((z) => (clearedIds.includes(z.zone_id) ? { ...z, grid_cells: [] } : z))
-                : prev.zones,
-          }
-        : prev,
-    );
-    if (hadPlan && clearedIds.length > 0) {
-      navigate(`/panel/zones/${clearedIds[0]}/grid`);
-    }
-  }
-
-  async function handlePlanDelete() {
-    const clearedIds = hasMarkedZones ? await clearMarkedZones() : [];
-    await floorsService.deleteFloorplan(floor.floor_id ?? floorId);
-    setState((prev) =>
-      prev.status === "ready"
-        ? {
-            ...prev,
-            floor: { ...prev.floor, floorplan_url: null, floorplan_width: null, floorplan_height: null },
-            zones:
-              clearedIds.length > 0
-                ? prev.zones.map((z) => (clearedIds.includes(z.zone_id) ? { ...z, grid_cells: [] } : z))
-                : prev.zones,
-          }
-        : prev,
-    );
-  }
-
-  function handleFloorInfoSaved(updatedFloor) {
-    setState((prev) =>
-      prev.status === "ready"
-        ? { ...prev, floor: { ...prev.floor, ...updatedFloor } }
-        : prev,
-    );
-  }
-
   return (
     <div className={styles.page}>
       <div className={styles.topRow}>
@@ -176,25 +129,14 @@ function FloorDetailPage() {
           ← Volver al edificio
         </Link>
 
-        <Button
-          variant={isEditing ? "active" : "ghost"}
-          onClick={() => setIsEditing((prev) => !prev)}
-          aria-pressed={isEditing}
-        >
-          {isEditing ? (
-            <>
-              <MdCheck aria-hidden="true" /> Finalizar edición
-            </>
-          ) : (
-            <>
-              <MdEdit aria-hidden="true" /> Editar piso
-            </>
-          )}
-        </Button>
+        <Link to={`/panel/floors/${resolvedFloorId}/edit`} className={styles.editLink}>
+          <MdEdit aria-hidden="true" />
+          Editar piso
+        </Link>
       </div>
 
-      {/* Hero editorial (estilo estadisticas.png): ficha + KPIs a la izquierda, plano protagonista a la derecha */}
-      <section className={styles.heroGrid} data-editing={isEditing ? "true" : "false"}>
+      {/* Hero editorial: ficha + foto del edificio + KPIs a la izquierda, plano protagonista a la derecha */}
+      <section className={styles.heroGrid}>
         <div className={styles.heroInfo}>
           <div className={styles.heroBadges}>
             <EyebrowLabel tone="lime">
@@ -210,12 +152,33 @@ function FloorDetailPage() {
           </div>
 
           <h2 className={styles.title}>{title}</h2>
-          <p className={styles.lead}>
-            Inspecciona el plano interactivo, las zonas monitoreadas y la actividad de los nodos en tiempo real.
-            {isEditing
-              ? " Modo edición activo: puedes actualizar la información del piso, cambiar el plano o editar la grilla de cada zona."
-              : " Pulsa «Editar piso» para modificar datos, plano o marcas de zona."}
-          </p>
+
+          <Link
+            to={floor.building_id ? `/panel/builders/${floor.building_id}` : "/edificios"}
+            className={styles.buildingCard}
+            aria-label={building?.name ? `Ir al edificio ${building.name}` : "Edificio del piso"}
+          >
+            {buildingPhotoSrc ? (
+              <img
+                src={buildingPhotoSrc}
+                alt={building?.name ? `Foto de ${building.name}` : "Foto del edificio"}
+                className={styles.buildingPhoto}
+              />
+            ) : (
+              <div className={styles.buildingFallback}>
+                <MdApartment aria-hidden="true" />
+              </div>
+            )}
+            <div className={styles.buildingOverlay}>
+              <span className={styles.buildingEyebrow}>Edificio</span>
+              <strong className={styles.buildingName}>
+                {building?.name ?? `Edificio #${floor.building_id ?? "—"}`}
+              </strong>
+              {building?.address && (
+                <span className={styles.buildingAddress}>{building.address}</span>
+              )}
+            </div>
+          </Link>
 
           <div className={styles.kpiStrip} aria-label={`Resumen de ${title}`}>
             <KpiMetric value={nodes.length} label="Nodos" tone="lime" />
@@ -241,32 +204,20 @@ function FloorDetailPage() {
                 </p>
               )}
             </div>
-            {isEditing && (
-              <span className={styles.editTag}>
-                <MdImage aria-hidden="true" /> Plano editable
-              </span>
-            )}
           </div>
 
           {!floor.floorplan_url && (
             <p className={styles.emptyNotice}>
-              Este piso todavía no tiene un plano cargado.
-              {isEditing
-                ? " Sube una imagen .jpg HD para visualizar y marcar sus zonas."
-                : " Pulsa «Editar piso» para subir un plano .jpg HD."}
+              Este piso todavía no tiene un plano cargado. Pulsa «Editar piso» para subir un plano .jpg HD.
             </p>
           )}
 
           <UploadImage
             imageUrl={floor.floorplan_url}
             alt={`Plano de ${title}`}
-            label="Subir plano"
-            replaceLabel="Cambiar plano"
-            deleteLabel="Eliminar plano"
-            hint=".jpg HD · Máx. 5 MB"
             fit="contain"
-            readOnly={!isEditing}
-            emptyMessage="Sin plano cargado · Activa «Editar piso» para subir uno"
+            readOnly
+            emptyMessage="Sin plano cargado · Pulsa «Editar piso» para subir uno"
             overlay={
               <FloorZonesOverlay
                 floor={floor}
@@ -275,18 +226,6 @@ function FloorDetailPage() {
                 activeZoneId={activeZoneId}
                 showLabels
               />
-            }
-            onUpload={handlePlanUpload}
-            onDelete={handlePlanDelete}
-            confirmReplaceWarning={
-              hasMarkedZones
-                ? `Este piso tiene ${markedZones.length} zona(s) marcada(s). Al reemplazar el plano se borrarán las marcas actuales y te llevaremos al editor de grilla.`
-                : null
-            }
-            confirmDeleteWarning={
-              hasMarkedZones
-                ? `Este piso tiene ${markedZones.length} zona(s) marcada(s). Al eliminar el plano se borrarán todas las marcas actuales.`
-                : null
             }
           />
 
@@ -320,50 +259,7 @@ function FloorDetailPage() {
         </div>
       </section>
 
-      {/* Panel de edición desplegable: solo visible cuando el usuario pulsa "Editar piso" */}
-      {isEditing && (
-        <section className={styles.editPanel} aria-label="Opciones de edición del piso">
-          <div className={styles.editFormCol}>
-            <FloorInfoForm
-              floor={{ ...floor, floor_id: floor.floor_id ?? Number(floorId) }}
-              onSaved={handleFloorInfoSaved}
-              onCancel={() => setIsEditing(false)}
-            />
-          </div>
-
-          <div className={styles.editToolsCol}>
-            <EyebrowLabel tone="lime">Plano y zonas de grilla</EyebrowLabel>
-            <p className={styles.editToolsHint}>
-              Usa el recuadro del plano arriba para subir, reemplazar o eliminar la imagen HD, o entra directamente al editor de grilla de cualquier zona:
-            </p>
-            {zones.length === 0 ? (
-              <p className={styles.empty}>Crea primero una zona en este piso para marcarla sobre la grilla.</p>
-            ) : (
-              <div className={styles.quickGridLinks}>
-                {zoneVisuals.map(({ zone, color }) => (
-                  <Link
-                    key={zone.zone_id}
-                    to={`/panel/zones/${zone.zone_id}/grid`}
-                    className={styles.quickGridLink}
-                    onMouseEnter={() => setActiveZoneId(zone.zone_id)}
-                    onMouseLeave={() => setActiveZoneId(null)}
-                  >
-                    <span
-                      className={styles.legendDot}
-                      style={{ backgroundColor: color.accent }}
-                      aria-hidden="true"
-                    />
-                    <MdGridOn aria-hidden="true" />
-                    <span>Editar grilla: {zone.name}</span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* Grid protagonista de cards de zonas (estilo estadisticas.png) */}
+      {/* Grid protagonista de cards de zonas */}
       <section className={styles.sectionBlock} aria-labelledby="floor-zones-title">
         <div className={styles.sectionHead}>
           <div>
@@ -386,13 +282,12 @@ function FloorDetailPage() {
             {zoneVisuals.map(({ zone, nodes: zoneNodes, severity, color }) => (
               <ZoneBox
                 key={zone.zone_id}
-                zone={{ ...zone, floor_id: zone.floor_id ?? floor.floor_id ?? Number(floorId) }}
+                zone={{ ...zone, floor_id: zone.floor_id ?? resolvedFloorId }}
                 nodes={zoneNodes}
                 severity={severity}
                 variant="featured"
                 accentColor={color.accent}
-                showGridAction={isEditing}
-                gridActionLabel="Editar grilla →"
+                showGridAction={false}
                 active={activeZoneId === zone.zone_id}
                 onMouseEnter={() => setActiveZoneId(zone.zone_id)}
                 onMouseLeave={() => setActiveZoneId(null)}

@@ -23,6 +23,28 @@
   text-decoration: underline;
 }
 
+.editLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.editLink:hover {
+  border-color: var(--acid-lime);
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
+}
+
 /* Hero editorial en 2 columnas inspirado en estadisticas.png */
 .heroGrid {
   display: grid;
@@ -53,8 +75,8 @@
 .heroInfo {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-start;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -103,11 +125,75 @@
   overflow-wrap: anywhere;
 }
 
-.lead {
-  margin: 0;
+.buildingCard {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 158px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: var(--midnight-950);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.buildingCard:hover {
+  border-color: var(--acid-lime-border);
+  transform: translateY(-1px);
+}
+
+.buildingPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.buildingFallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 2.4rem;
+  color: var(--cobalt-bright);
+  background:
+    radial-gradient(circle at 80% 20%, rgba(37, 99, 235, 0.28), transparent 60%),
+    rgba(5, 8, 17, 0.72);
+}
+
+.buildingOverlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 14px 12px;
+  background: linear-gradient(180deg, rgba(5, 8, 17, 0) 0%, rgba(5, 8, 17, 0.88) 65%);
+}
+
+.buildingEyebrow {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--acid-lime);
+}
+
+.buildingName {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.buildingAddress {
+  font-size: 0.75rem;
   color: var(--text-muted);
-  font-size: 0.9rem;
-  line-height: 1.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kpiStrip {

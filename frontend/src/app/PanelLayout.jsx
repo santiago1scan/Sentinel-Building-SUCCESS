@@ -34,8 +34,11 @@ function buildingInfo(pathname) {
   if (/^\/panel\/builders\/\d+$/.test(pathname)) {
     return { title: "Edificio", subtitle: "Pisos y zonas del edificio" };
   }
-  if (/^\/panel\/floors\/\d+$/.test(pathname)) {
-    return { title: "Detalle de piso", subtitle: "Plano, zonas marcadas, nodos y alertas del piso" };
+  if (/^\/panel\/builders\/\d+\/edit$/.test(pathname)) {
+    return { title: null, subtitle: null };
+  }
+  if (/^\/panel\/floors\/\d+(\/edit)?$/.test(pathname)) {
+    return { title: null, subtitle: null };
   }
   if (/^\/panel\/nodes\/\d+\/alerts$/.test(pathname)) {
     return { title: "Historial de alertas", subtitle: "Alertas registradas para el nodo" };

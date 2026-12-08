@@ -1,0 +1,333 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.topRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.back {
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.crumbLink {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.crumbLink:hover {
+  border-color: var(--cobalt-border);
+  color: var(--text);
+}
+
+/* Cabecera editorial (estilo estadisticas.png) */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.9fr);
+  gap: 20px;
+  align-items: end;
+  padding: 24px 26px;
+  border-radius: 22px;
+  border: 1px solid var(--cobalt-border);
+  background:
+    radial-gradient(circle at 90% 10%, rgba(37, 99, 235, 0.26), transparent 50%),
+    radial-gradient(circle at 8% 92%, rgba(200, 255, 0, 0.09), transparent 44%),
+    linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
+  box-shadow: var(--shadow-card);
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+.heroLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3vw, 2.4rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+.highlight {
+  font-family: var(--font-serif-italic);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--acid-lime);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  max-width: 560px;
+}
+
+.heroKpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(5, 8, 17, 0.58);
+}
+
+/* Cápsula de pestañas estilo PanelNavbar */
+.tabCapsule {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 245, 251, 0.14);
+  background: rgba(7, 11, 20, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+.tabPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.tabPill:hover:not(.tabPillActive) {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.tabPillActive {
+  background: var(--acid-lime);
+  border-color: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
+}
+
+/* Vista 1: Información */
+.sectionGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.9fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .sectionGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panelCard,
+.summaryCard,
+.planSection,
+.newZoneCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
+  box-shadow: var(--shadow-card);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.metaList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.metaRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.metaRow dt {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.metaRow dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.quickSwitches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Vista 2: Plano HD */
+.planHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.specBadge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cobalt-border);
+  background: var(--cobalt-soft);
+  color: var(--cobalt-bright);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.planEditorStage {
+  max-width: 920px;
+  width: 100%;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.legendChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.legendChip[data-active="true"] {
+  border-color: var(--acid-lime);
+}
+
+.legendDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+/* Vista 3: Zonas y grilla */
+.zonesView {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.newZoneHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.newZoneRow {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.newZoneRow > :first-child {
+  flex: 1 1 260px;
+}
+
+.zonesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.error {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.success {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(200, 255, 0, 0.12);
+  border: 1px solid var(--acid-lime-border);
+  color: var(--acid-lime);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
