@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data_bridge")
     building_code: str = "SB-001"
     interval: float = 30.0
+    outbox_max_pending: int = 500
+    drain_interval_s: float = 5.0
     catalogo_json: str | None = None
 
     api_url: str | None = None

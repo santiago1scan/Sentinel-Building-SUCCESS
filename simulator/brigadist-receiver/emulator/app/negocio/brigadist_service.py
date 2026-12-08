@@ -98,12 +98,14 @@ class BrigadistService:
         radio_mode: str = "udp",
         serial_device: str = "/dev/ttyUSB0",
         serial_baudrate: int = 115200,
+        max_packets: int | None = None,
     ) -> None:
         self.key = key
         self.radio_mode = radio_mode.strip().lower()
         self.history = LocalHistory(history)
         resolved_db = db_path or history.with_suffix(".db")
-        self.repo = BrigadistSqliteRepo(resolved_db)
+        resolved_max = max_packets if max_packets is not None else 1000
+        self.repo = BrigadistSqliteRepo(resolved_db, max_packets=resolved_max)
         self.alerts: dict[str, dict[str, Any]] = {}
         self.readings: dict[str, dict[str, Any]] = {}
         self.sources: dict[str, tuple[str, int]] = {}
@@ -253,10 +255,14 @@ class BrigadistService:
 
         with self.lock:
             inserted = self.repo.save_packet(record)
+            if self.repo.last_evicted_uid:
+                self.readings.pop(self.repo.last_evicted_uid, None)
             if not inserted:
-                self.duplicate_frames += 1
-                # Si llega repetida una alerta ya conocida, devolvemos RADIO_ACK sin duplicar registro.
-                return encode(acknowledgment(frame, RADIO_ACK), self.key)
+                if self.repo.last_rejection_reason == "duplicate":
+                    self.duplicate_frames += 1
+                    # Si llega repetida una alerta ya conocida, devolvemos RADIO_ACK sin duplicar registro.
+                    return encode(acknowledgment(frame, RADIO_ACK), self.key)
+                return None
 
             if frame.frame_type == ALERT:
                 self.alerts[frame.message_uid] = record
@@ -659,6 +665,8 @@ class BrigadistService:
             "readings_count": counts["readings"],
             "invalid_frames": counts["invalid_frames"],
             "duplicate_frames": self.duplicate_frames,
+            "storage_warnings": self.repo.storage_warnings,
+            "evicted_readings": self.repo.evicted_readings,
             "emergency_nodes": len(emergency),
             "unconfirmed_nodes": sum(1 for n in emergency if n["status"] == "EMERGENCY_WAITING"),
         }

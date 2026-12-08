@@ -298,6 +298,120 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
             finally:
                 service.close()
 
+    def test_receiver_memory_full_discards_oldest_normal_keeps_alerts_and_logs_warning(self) -> None:
+        """US26 / SCRUM-98 Escenario 3: memoria llena descarta lectura normal más antigua, conserva alertas y loguea warning."""
+        import logging
+
+        key = b"memfull-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+                max_packets=3,
+            )
+            try:
+                r1_uid = str(uuid.uuid4())
+                a1_uid = str(uuid.uuid4())
+                r2_uid = str(uuid.uuid4())
+                a2_uid = str(uuid.uuid4())
+
+                r1 = LoRaFrame(READING, r1_uid, 1, 1, 0, 1, 1700000001, 10, 250, 12100)
+                a1 = LoRaFrame(ALERT, a1_uid, 1, 1, 1, 2, 1700000002, 420, 250, 12000)
+                r2 = LoRaFrame(READING, r2_uid, 1, 1, 0, 3, 1700000003, 12, 250, 12100)
+                a2 = LoRaFrame(ALERT, a2_uid, 2, 2, 2, 4, 1700000004, 5100, 4000, 11900)
+
+                service._receive(encode(r1, key), ("127.0.0.1", 55001))
+                service._receive(encode(a1, key), ("127.0.0.1", 55001))
+                service._receive(encode(r2, key), ("127.0.0.1", 55001))
+
+                # Memoria llena (3/3): al llegar una alerta válida debe descartar r1 (normal más antigua) y registrar warning.
+                with self.assertLogs("app.datos.repositorios.sqlite_repo", level=logging.WARNING) as cm:
+                    ack = service._receive(encode(a2, key), ("127.0.0.1", 55002))
+
+                self.assertIsNotNone(ack)
+                self.assertTrue(any("memory full" in msg.lower() for msg in cm.output))
+
+                reading_uids = {r["message_uid"] for r in service.readings_snapshot()}
+                alert_uids = {a["message_uid"] for a in service.snapshot()}
+                self.assertNotIn(r1_uid, reading_uids)
+                self.assertIn(r2_uid, reading_uids)
+                self.assertEqual(alert_uids, {a1_uid, a2_uid})
+
+                st = service.status()
+                self.assertEqual(st["alerts_count"], 2)
+                self.assertEqual(st["readings_count"], 1)
+                self.assertEqual(st["evicted_readings"], 1)
+                self.assertEqual(st["storage_warnings"], 1)
+            finally:
+                service.close()
+
+    def test_nfr02_latency_and_concurrent_multi_node_throughput(self) -> None:
+        """NFR02 / SCRUM-100: latencia acotada para lecturas/alertas y throughput concurrente sin pérdida."""
+        import concurrent.futures
+        import time
+
+        key = b"nfr02-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+                max_packets=500,
+            )
+            try:
+                # 1) Latencia individual de lectura periódica (< 500 ms) y alerta (< 250 ms).
+                r_pkt = encode(LoRaFrame(READING, str(uuid.uuid4()), 1, 1, 0, 1, 1700000100, 20, 250, 12100), key)
+                t0 = time.perf_counter()
+                ack_r = service._receive(r_pkt, ("127.0.0.1", 56001))
+                reading_ms = (time.perf_counter() - t0) * 1000
+                self.assertIsNotNone(ack_r)
+                self.assertLess(reading_ms, 500.0)
+
+                a_pkt = encode(LoRaFrame(ALERT, str(uuid.uuid4()), 1, 1, 1, 2, 1700000101, 450, 250, 11900), key)
+                t1 = time.perf_counter()
+                ack_a = service._receive(a_pkt, ("127.0.0.1", 56001))
+                alert_ms = (time.perf_counter() - t1) * 1000
+                self.assertIsNotNone(ack_a)
+                self.assertLess(alert_ms, 250.0)
+
+                # 2) Throughput concurrente: 5 nodos enviando 10 paquetes cada uno (50 paquetes) sin pérdida.
+                packets: list[tuple[bytes, tuple[str, int]]] = []
+                for node_id in range(2, 7):
+                    for seq in range(1, 11):
+                        ftype = ALERT if seq % 5 == 0 else READING
+                        evt = 1 if ftype == ALERT else 0
+                        pkt = encode(
+                            LoRaFrame(ftype, str(uuid.uuid4()), node_id, 1, evt, seq, 1700000200 + seq, 300, 250, 12000),
+                            key,
+                        )
+                        packets.append((pkt, ("127.0.0.1", 56100 + node_id)))
+
+                start = time.perf_counter()
+                with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+                    futures = [pool.submit(service._receive, pkt, src) for pkt, src in packets]
+                    acks = [f.result() for f in futures]
+                elapsed_s = max(time.perf_counter() - start, 1e-6)
+                throughput_pps = len(packets) / elapsed_s
+
+                self.assertTrue(all(a is not None for a in acks))
+                st = service.status()
+                # 50 concurrentes + 2 iniciales = 52 paquetes sin pérdida ni errores.
+                self.assertEqual(st["alerts_count"] + st["readings_count"], 52)
+                self.assertEqual(st["invalid_frames"], 0)
+                self.assertEqual(st["duplicate_frames"], 0)
+                self.assertGreaterEqual(throughput_pps, 20.0)
+            finally:
+                service.close()
+
 
 if __name__ == "__main__":
     unittest.main()

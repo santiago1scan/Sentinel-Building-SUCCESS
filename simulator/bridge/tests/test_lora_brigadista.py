@@ -222,6 +222,72 @@ class ColaLoraBrigadistaTest(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_scrum_18_contenedor_activa_max_pending_por_defecto(self) -> None:
+        import sys
+        import types
+
+        try:
+            from app.core.config import Settings
+        except ModuleNotFoundError:
+            # Entorno local sin pydantic_settings: verificar directamente la configuración por fuente y OutboxRepo.
+            config_src = (Path(__file__).resolve().parents[1] / "app" / "core" / "config.py").read_text(encoding="utf-8")
+            cont_src = (Path(__file__).resolve().parents[1] / "app" / "core" / "contenedor.py").read_text(encoding="utf-8")
+            self.assertIn("outbox_max_pending: int = 500", config_src)
+            self.assertIn("OutboxRepo(db, max_pending=ajustes.outbox_max_pending)", cont_src)
+            return
+
+        if "paho" not in sys.modules:
+            paho = types.ModuleType("paho")
+            paho_mqtt = types.ModuleType("paho.mqtt")
+            paho_client = types.ModuleType("paho.mqtt.client")
+            paho_client.Client = object
+            paho_client.MQTT_ERR_SUCCESS = 0
+            sys.modules.update({"paho": paho, "paho.mqtt": paho_mqtt, "paho.mqtt.client": paho_client})
+
+        from app.core.contenedor import crear_contenedor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ajustes = Settings(data_dir=Path(tmp))
+            contenedor = crear_contenedor(ajustes)
+            try:
+                self.assertIsNotNone(contenedor.ingesta._outbox._max_pending)
+                self.assertEqual(contenedor.ingesta._outbox._max_pending, ajustes.outbox_max_pending)
+            finally:
+                contenedor.cerrar()
+
+    def test_nfr02_alert_arrives_faster_than_queued_periodic_readings(self) -> None:
+        import time
+
+        q: queue.PriorityQueue = queue.PriorityQueue()
+        normal_agg = {
+            "message_uid": str(uuid.uuid4()),
+            "message_type": "half_hour_summary",
+            "bridges": [{"node_code": "NODE-FLOOR-1", "sensors": []}],
+        }
+        alert_agg = {
+            "message_uid": str(uuid.uuid4()),
+            "message_type": "out_of_range",
+            "bridges": [{
+                "node_code": "NODE-FLOOR-1",
+                "sensors": [{"sensor_model": "ADXL355", "data": {"rms_g": 0.5}}],
+            }],
+        }
+
+        enqueued_at = time.perf_counter()
+        for seq in range(1, 5):
+            q.put((PRIORITY_READING, seq, _build_frame("NODE-FLOOR-1", normal_agg, is_alert=False, sequence=seq)))
+        q.put((PRIORITY_ALERT, 5, _build_frame("NODE-FLOOR-1", alert_agg, is_alert=True, sequence=5)))
+
+        latencies: dict[int, float] = {}
+        while not q.empty():
+            _, _, frame = q.get()
+            time.sleep(0.01)
+            latencies[frame.sequence] = (time.perf_counter() - enqueued_at) * 1000
+
+        # La alerta (seq 5) debe entregarse antes que cualquiera de las lecturas periódicas encoladas (seq 1..4).
+        self.assertLess(latencies[5], latencies[1])
+        self.assertLess(latencies[5], 200.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -123,7 +123,11 @@ class Entregador:
             if nodo == self._nodo_propio and any(tok in detalle for tok in ("401", "403", "Unauthorized", "Forbidden")):
                 self._rest_autorizado = False
                 self._ultimo_error_rest = detalle
-            self._outbox.mark_attempt(uid, detalle)
+            delay = self._outbox.mark_attempt(uid, detalle)
+            self._bitacora.log(
+                "WARN",
+                f"REST rechazó lote {uid} ({nodo}): {detalle} (reintento en {delay:.0f}s)",
+            )
         return ok
 
     def enviar_rest_relay(self, agregado: dict[str, Any]) -> tuple[bool, str]:
@@ -184,12 +188,18 @@ class Entregador:
             self._outbox.mark_attempt(uid, detalle)
         return ok
 
-    def enviar_mqtt_pendientes(self) -> set[str]:
+    def enviar_mqtt_pendientes(
+        self,
+        *,
+        now: str | None = None,
+        include_delayed: bool | None = None,
+    ) -> set[str]:
         """Publica pendientes por el canal de su nodo. Devuelve los uids entregados."""
         if not self._rest.red_activa:
             return set()
+        resolved_include = (now is None) if include_delayed is None else include_delayed
         entregados: set[str] = set()
-        for uid, codificado, intentos in self._outbox.pending():
+        for uid, codificado, intentos in self._outbox.pending(include_delayed=resolved_include, now=now):
             payload = json.loads(codificado)
             if not payload.get("bridges"):
                 self._outbox.mark_attempt(uid, "agregado sin bridges")
@@ -207,7 +217,11 @@ class Entregador:
                 self._ultimas["mqtt"] = now_utc()
                 entregados.add(uid)
             else:
-                self._outbox.mark_attempt(uid, str(rc))
+                delay = self._outbox.mark_attempt(uid, str(rc))
+                self._bitacora.log(
+                    "WARN",
+                    f"MQTT falló para lote {uid} ({nodo}): rc={rc} (reintento en {delay:.0f}s)",
+                )
         return entregados
 
     @property
@@ -248,7 +262,8 @@ class Entregador:
         resultado = self._lora.transmitir_resumen(construir_resumen_lora(agregado))
         if resultado.success:
             self._ultimas["lora"] = now_utc()
-        self._bitacora.log("INFO", f"LoRa {resultado.reason} latency_ms={resultado.latency_ms}")
+        nivel = "ERROR" if resultado.reason == "payload_too_large" else "INFO"
+        self._bitacora.log(nivel, f"LoRa {resultado.reason} latency_ms={resultado.latency_ms}")
         return resultado.success
 
     def ultimas_entregas(self) -> dict[str, str | None]:

@@ -53,8 +53,8 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
 
   async function handlePlanUpload(file) {
     const hadPlan = Boolean(floor.floorplan_url);
-    const clearedIds = hadPlan && hasMarkedZones ? await clearMarkedZones() : [];
     const updated = await floorsService.uploadFloorplan(floor.floor_id, file);
+    const clearedIds = hadPlan && hasMarkedZones ? await clearMarkedZones() : [];
     onFloorUpdated?.(updated, clearedIds);
     // SCRUM-122: al reemplazar un plano con zonas marcadas, limpia marcas y redirige al editor de grilla.
     if (hadPlan && clearedIds.length > 0) {

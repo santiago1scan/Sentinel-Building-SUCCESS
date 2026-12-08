@@ -178,12 +178,18 @@ def acknowledgment(original: LoRaFrame, kind: int) -> LoRaFrame:
 
 
 def _seal_raw(frame_type: int, message_uid: str, plaintext: bytes, key: bytes) -> bytes:
+    projected_len = HEADER_STRUCT.size + len(plaintext) + AUTH_BYTES
+    if projected_len > MAX_FRAME_BYTES:
+        raise ValueError(f"La trama excede el limite LoRa de {MAX_FRAME_BYTES} bytes ({projected_len})")
     header = HEADER_STRUCT.pack(MAGIC, VERSION, frame_type, uuid.UUID(message_uid).bytes)
     enc_key, mac_key = _derive_keys(key)
     ciphertext = _xor_keystream(enc_key, header, plaintext)
     body = header + ciphertext
     tag = hmac.new(mac_key, body, hashlib.sha256).digest()[:AUTH_BYTES]
-    return body + tag
+    packet = body + tag
+    if len(packet) > MAX_FRAME_BYTES:
+        raise ValueError(f"La trama excede el limite LoRa de {MAX_FRAME_BYTES} bytes ({len(packet)})")
+    return packet
 
 
 def decode_envelope(packet: bytes, key: bytes) -> tuple[int, str, bytes]:

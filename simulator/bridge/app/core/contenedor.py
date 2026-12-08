@@ -16,6 +16,7 @@ from app.datos.repositorios.plano_repo import PlanoRepo
 from app.datos.repositorios.registro_repo import RegistroRepo
 from app.negocio.catalogo import cargar_catalogo
 from app.negocio.conectividad import ServicioConectividad
+from app.negocio.drenaje import Drenador
 from app.negocio.entrega import Entregador
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
@@ -36,8 +37,11 @@ class Contenedor:
     plano: ServicioPlano
     malla: ServicioMallaVecinos | None = None
     brigadista: ColaLoraBrigadista | None = None
+    drenador: Drenador | None = None
 
     def cerrar(self) -> None:
+        if self.drenador is not None:
+            self.drenador.detener()
         if self.brigadista is not None:
             self.brigadista.close()
         if self.malla is not None:
@@ -59,7 +63,7 @@ def _crear_enlace(ajustes: Settings, nodo: str, token: str) -> EnlaceMqttNodo:
 def crear_contenedor(ajustes: Settings) -> Contenedor:
     db = Database(ajustes.data_dir / "bridge_local.db")
     bitacora = BitacoraRepo(db)
-    outbox = OutboxRepo(db)
+    outbox = OutboxRepo(db, max_pending=ajustes.outbox_max_pending)
     registro_repo = RegistroRepo(db)
     tokens = parse_node_tokens(ajustes.node_tokens)
     # La credencial obtenida por el registro manda sobre la que venga del entorno.
@@ -176,6 +180,11 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         malla.start_retry_loop()
         bitacora.log("INFO", f"LoRa Mesh activo en {ajustes.mesh_host}:{ajustes.mesh_port} peers={ajustes.mesh_peers}")
 
+    drenador: Drenador | None = None
+    if ajustes.drain_interval_s > 0:
+        drenador = Drenador(ingesta=ingesta, bitacora=bitacora, intervalo_s=ajustes.drain_interval_s)
+        drenador.iniciar()
+
     return Contenedor(
         db=db,
         ingesta=ingesta,
@@ -186,4 +195,5 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         plano=plano,
         malla=malla,
         brigadista=brigadista,
+        drenador=drenador,
     )

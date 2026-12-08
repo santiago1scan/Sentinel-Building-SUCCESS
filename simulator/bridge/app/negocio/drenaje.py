@@ -19,7 +19,7 @@ class Drenador:
 
     def detener(self) -> None:
         self._parar.set()
-        self._hilo.join(timeout=self._intervalo + 10)
+        self._hilo.join(timeout=2.0)
 
     def _bucle(self) -> None:
         # wait() devuelve True al detenerse: el bucle termina sin esperar el intervalo completo.

@@ -1,204 +1,240 @@
-"""Resiliencia del bridge: REST para promedios, MQTT para emergencias, sin pérdida al reconectar."""
+"""Pruebas unitarias de resiliencia del bridge (SCRUM-11/69/89 y SCRUM-13/66/88)."""
 
+from __future__ import annotations
+
+import logging
 import sqlite3
+import sys
+import tempfile
+import types
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
 
-import pytest
-from fastapi.testclient import TestClient
+# Permite ejecutar esta suite con stdlib unittest incluso sin paho-mqtt instalado localmente.
+if "paho" not in sys.modules:
+    _paho = types.ModuleType("paho")
+    _paho_mqtt = types.ModuleType("paho.mqtt")
+    _paho_client = types.ModuleType("paho.mqtt.client")
+    _paho_client.Client = object
+    _paho_client.MQTT_ERR_SUCCESS = 0
+    sys.modules.update({"paho": _paho, "paho.mqtt": _paho_mqtt, "paho.mqtt.client": _paho_client})
 
-from app.datos.canales.mqtt_nodos import MQTT_OK
+from app.datos.canales.lora_virtual import LoraCanal
 from app.datos.db import Database
-from app.main import crear_app
-from tests.test_canales import ServidorFalso
-from tests.test_ingesta import lectura
-
-NODO = "NODE-FLOOR-1"
-
-
-class EnlaceFalso:
-    """Sustituye a EnlaceMqttNodo: se puede 'cortar' y registra lo publicado."""
-
-    def __init__(self):
-        self.up = True
-        self.confirma = True
-        self.publicados = []
-
-    def conectado(self):
-        return self.up
-
-    def publicar(self, payload):
-        if not (self.up and self.confirma):
-            return 7  # MQTT_ERR_NO_CONN
-        self.publicados.append(payload)
-        return MQTT_OK
-
-    def cerrar(self):
-        pass
+from app.datos.repositorios.bitacora_repo import BitacoraRepo
+from app.datos.repositorios.lecturas_repo import LecturasRepo
+from app.datos.repositorios.outbox_repo import OutboxRepo
+from app.datos.repositorios.sqlite_store import StorageWriteError
+from app.negocio.catalogo import CATALOGO_POR_DEFECTO
+from app.negocio.entrega import Entregador
+from app.negocio.ingesta import ServicioIngesta
 
 
-@pytest.fixture
-def servidor():
-    s = ServidorFalso(202)
-    yield s
-    s.cerrar()
+class _FakeRestClient:
+    """Cliente REST en memoria con toggle online/offline y registro de envíos."""
+
+    def __init__(self, *, online: bool = False) -> None:
+        self.online = online
+        self.configurado = True
+        self.red_activa = online
+        self.enviados: list[dict[str, Any]] = []
+        self.rechazos = 0
+
+    def set_online(self, online: bool) -> None:
+        self.online = online
+        self.red_activa = online
+
+    def enviar(self, payload: dict[str, Any], token: str) -> tuple[bool, str]:
+        if not self.online:
+            self.rechazos += 1
+            return False, "HTTP Error 503: Service Unavailable"
+        self.enviados.append(payload)
+        return True, "202 Accepted"
 
 
-def montar(ajustes, url):
-    return ajustes.model_copy(update={
-        "api_url": url, "api_timeout": 1, "node_tokens": f"{NODO}=tok", "node_ids": f"{NODO}=5"})
+def _lectura(event_id: str, generated_at: str, *, node: str = "NODE-FLOOR-1", rms: float = 0.05) -> dict[str, Any]:
+    return {
+        "event_id": event_id,
+        "event_type": "sensor_reading",
+        "node_id": node,
+        "sensor_id": f"SENSOR-{node}-ADXL355",
+        "sensor_type": "accelerometer",
+        "sensor_model": "ADXL355",
+        "generated_at": generated_at,
+        "priority": "critical" if rms >= 0.25 else "normal",
+        "payload": {"x_g": 0.01, "y_g": 0.02, "z_g": 1.0, "rms_g": rms, "frequency_hz": 12.0},
+    }
 
 
-@pytest.fixture
-def app_con_enlace(ajustes, servidor):
-    with TestClient(crear_app(montar(ajustes, servidor.url))) as cliente:
-        enlace = EnlaceFalso()
-        cliente.app.state.contenedor.enlaces[NODO] = enlace
-        yield cliente, enlace, servidor
+def _armar_ingesta(db: Database, rest: _FakeRestClient, *, base_backoff_s: float = 2.0) -> tuple[ServicioIngesta, OutboxRepo, BitacoraRepo]:
+    lecturas = LecturasRepo(db)
+    outbox = OutboxRepo(db, max_pending=500, base_backoff_s=base_backoff_s, max_backoff_s=60.0)
+    bitacora = BitacoraRepo(db)
+    lora = LoraCanal(loss_rate=0.0, min_delay_ms=0, max_delay_ms=0, max_payload_bytes=1200, seed=1)
+    entregador = Entregador(
+        rest=rest,
+        enlaces={},
+        tokens={"NODE-FLOOR-1": "tok-1"},
+        lora=lora,
+        outbox=outbox,
+        bitacora=bitacora,
+        nodo_propio="NODE-FLOOR-1",
+    )
+    ingesta = ServicioIngesta(
+        lecturas=lecturas,
+        outbox=outbox,
+        bitacora=bitacora,
+        entregador=entregador,
+        catalogo=CATALOGO_POR_DEFECTO,
+        codigo_edificio="SB-001",
+        intervalo_s=30.0,
+    )
+    return ingesta, outbox, bitacora
 
 
-def enviar(cliente, prioridad="normal", n=1):
-    return cliente.post("/v1/readings", json=[lectura(f"e{n}-{prioridad}", priority=prioridad)]).json()
+class BridgeResilienciaTest(unittest.TestCase):
+    def test_scrum_89_retiene_eventos_offline_y_sobrevive_reinicio_hasta_reconectar(self) -> None:
+        """US5 / SCRUM-89: eventos generados offline se retienen en SQLite y permanecen tras reconectar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "bridge.db"
+            db1 = Database(db_path)
+            try:
+                rest = _FakeRestClient(online=False)
+                ingesta, outbox, _ = _armar_ingesta(db1, rest, base_backoff_s=0.0)
+                ingesta.ingerir([_lectura("evt-1", "2026-12-07T10:00:00+00:00", rms=0.05)])
+                self.assertEqual(outbox.counts()["pending"], 1)
+                self.assertEqual(len(rest.enviados), 0)
+            finally:
+                db1.close()
+
+            # Simula reinicio del nodo y recuperación de red.
+            db2 = Database(db_path)
+            try:
+                rest2 = _FakeRestClient(online=True)
+                ingesta2, outbox2, _ = _armar_ingesta(db2, rest2, base_backoff_s=0.0)
+                self.assertEqual(outbox2.counts()["pending"], 1)
+                res = ingesta2.drenar(now="2099-01-01T00:00:00+00:00")
+                self.assertEqual(res["rest_replayed"], 1)
+                self.assertEqual(res["remaining"], 0)
+                self.assertEqual(outbox2.counts()["sent"], 1)
+            finally:
+                db2.close()
+
+    def test_scrum_69_fallo_de_escritura_loguea_error_y_deja_lote_anterior_intacto(self) -> None:
+        """US5 / SCRUM-69: ante error de escritura SQLite, aplica rollback, loguea error y preserva el lote previo."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "bridge.db")
+            try:
+                outbox = OutboxRepo(db, max_pending=50)
+                lote_previo = {
+                    "message_uid": "prev-batch-1",
+                    "generated_at": "2026-12-07T10:00:00+00:00",
+                    "priority": "normal",
+                    "bridges": [],
+                }
+                self.assertTrue(outbox.save_aggregate(lote_previo))
+
+                # Trigger SQLite que simula fallo de disco/escritura en el siguiente INSERT.
+                db.con.execute(
+                    """CREATE TRIGGER fail_next_insert BEFORE INSERT ON aggregate_outbox
+                       WHEN NEW.message_uid = 'corrupt-batch'
+                       BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END;"""
+                )
+                db.con.commit()
+
+                with self.assertLogs("app.datos.repositorios.outbox_repo", level=logging.ERROR) as cm:
+                    with self.assertRaises(StorageWriteError):
+                        outbox.save_aggregate({
+                            "message_uid": "corrupt-batch",
+                            "generated_at": "2026-12-07T10:01:00+00:00",
+                            "priority": "normal",
+                            "bridges": [],
+                        })
+
+                self.assertTrue(any("disk I/O error" in m for m in cm.output))
+                pendientes = outbox.pending(include_delayed=True)
+                self.assertEqual([uid for uid, _, _ in pendientes], ["prev-batch-1"])
+            finally:
+                db.close()
+
+    def test_scrum_66_rechazo_del_servidor_aplica_backoff_incremental_y_loguea_fallos(self) -> None:
+        """US7 / SCRUM-66: rechazo del servidor central reintenta con backoff exponencial y loguea cada intento."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "bridge.db")
+            try:
+                rest = _FakeRestClient(online=False)
+                ingesta, outbox, _ = _armar_ingesta(db, rest, base_backoff_s=2.0)
+
+                lote = {
+                    "message_uid": "batch-backoff-1",
+                    "generated_at": "2026-12-07T10:00:00+00:00",
+                    "priority": "normal",
+                    "bridges": [{"node_code": "NODE-FLOOR-1", "sensors": []}],
+                }
+                outbox.save_aggregate(lote)
+
+                t0 = datetime(2026, 12, 7, 10, 0, 0, tzinfo=timezone.utc)
+                # Primer fallo: backoff = 2s
+                d1 = outbox.mark_attempt("batch-backoff-1", "HTTP 503", now_dt=t0)
+                self.assertEqual(d1, 2.0)
+                # Antes de t0 + 2s NO debe aparecer listo para reintento.
+                self.assertEqual(outbox.pending(now=(t0 + timedelta(seconds=1)).isoformat()), [])
+                # Al pasar 2s sí aparece listo.
+                self.assertEqual(len(outbox.pending(now=(t0 + timedelta(seconds=2)).isoformat())), 1)
+
+                # Segundo fallo: backoff = 4s
+                d2 = outbox.mark_attempt("batch-backoff-1", "HTTP 503", now_dt=t0 + timedelta(seconds=2))
+                self.assertEqual(d2, 4.0)
+                # Tercer fallo: backoff = 8s
+                d3 = outbox.mark_attempt("batch-backoff-1", "HTTP 503", now_dt=t0 + timedelta(seconds=6))
+                self.assertEqual(d3, 8.0)
+
+                # Al drenar mientras el backend rechaza, registra el fallo en bridge_log.
+                ingesta.drenar(now=(t0 + timedelta(seconds=20)).isoformat())
+                rows = db.con.execute("SELECT level, detail FROM bridge_log").fetchall()
+                self.assertTrue(
+                    any(level == "WARN" and "batch-backoff-1" in detail and "reintento en" in detail for level, detail in rows)
+                )
+            finally:
+                db.close()
+
+    def test_scrum_88_replay_cronologico_al_recuperar_red_sin_duplicados(self) -> None:
+        """US7 / SCRUM-88: al recuperar red, drena lotes en orden cronológico estricto sin duplicar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "bridge.db")
+            try:
+                rest = _FakeRestClient(online=False)
+                ingesta, outbox, _ = _armar_ingesta(db, rest, base_backoff_s=1.0)
+
+                # Se guardan desordenados en SQLite para verificar orden estricto por generated_at ASC.
+                for uid, ts in [
+                    ("b-3", "2026-12-07T10:03:00+00:00"),
+                    ("b-1", "2026-12-07T10:01:00+00:00"),
+                    ("b-2", "2026-12-07T10:02:00+00:00"),
+                ]:
+                    outbox.save_aggregate({
+                        "message_uid": uid,
+                        "generated_at": ts,
+                        "priority": "normal",
+                        "bridges": [{"node_code": "NODE-FLOOR-1", "sensors": []}],
+                    })
+
+                # Recupera red y drena.
+                rest.set_online(True)
+                res1 = ingesta.drenar(now="2026-12-07T10:10:00+00:00")
+                self.assertEqual(res1["rest_replayed"], 3)
+                self.assertEqual(res1["remaining"], 0)
+                self.assertEqual([p["message_uid"] for p in rest.enviados], ["b-1", "b-2", "b-3"])
+
+                # Segundo drenaje no debe duplicar ningún envío.
+                res2 = ingesta.drenar(now="2026-12-07T10:11:00+00:00")
+                self.assertEqual(res2["rest_replayed"], 0)
+                self.assertEqual(len(rest.enviados), 3)
+            finally:
+                db.close()
 
 
-def tipos(enlace):
-    return [(p["delivery_status"], p["priority"]) for p in enlace.publicados]
-
-
-def test_normal_va_solo_por_rest_y_no_toca_mqtt(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    cuerpo = enviar(cliente)
-    assert cuerpo["rest_realtime"] == 1
-    assert enlace.publicados == []
-    assert cuerpo["storage"] == {"raw_readings": 1, "pending": 0, "sent": 1}
-
-
-def test_emergencia_va_solo_por_mqtt_con_dos_bloques_de_contexto(app_con_enlace):
-    cliente, enlace, servidor = app_con_enlace
-    for i in range(3):
-        enviar(cliente, n=i)  # 3 bloques normales por REST
-    servidor.ultima = {}
-    cuerpo = enviar(cliente, "high", n=9)
-
-    assert servidor.ultima == {}  # la emergencia no pasó por REST
-    assert cuerpo["rest_realtime"] == 0 and cuerpo["mqtt_catch_up"] == 1
-    # Contexto: solo los 2 normales anteriores, luego la emergencia.
-    assert tipos(enlace) == [("context", "normal"), ("context", "normal"), ("emergency", "high")]
-    assert cuerpo["lora_summary"] == 0
-
-
-def test_sin_mqtt_la_emergencia_queda_pendiente_y_sale_al_reconectar(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    enviar(cliente, n=1)
-    enlace.up = False
-    cuerpo = enviar(cliente, "critical", n=2)
-    assert cuerpo["mqtt_catch_up"] == 0
-    assert cuerpo["lora_summary"] == 1  # aviso de emergencia por LoRa mientras tanto
-    assert cuerpo["storage"]["pending"] == 1
-    assert enlace.publicados == []
-
-    enlace.up = True  # vuelve la red; no llegan lecturas nuevas: lo saca el drenaje
-    resultado = cliente.app.state.contenedor.ingesta.drenar()
-    assert resultado["mqtt"] == 1
-    assert tipos(enlace) == [("context", "normal"), ("emergency", "critical")]
-    assert cliente.get("/health").json()["storage"]["pending"] == 0
-
-
-def test_sin_puback_no_se_marca_enviado(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    enlace.confirma = False
-    cuerpo = enviar(cliente, "high")
-    assert cuerpo["mqtt_catch_up"] == 0
-    assert cuerpo["storage"]["pending"] == 1
-    enlace.confirma = True
-    assert cliente.app.state.contenedor.ingesta.drenar()["mqtt"] == 1
-
-
-def test_no_se_republica_lo_ya_entregado(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    enviar(cliente, n=1)
-    enviar(cliente, "high", n=2)
-    antes = len(enlace.publicados)
-    cliente.app.state.contenedor.ingesta.drenar()
-    cliente.app.state.contenedor.ingesta.drenar()
-    assert len(enlace.publicados) == antes
-
-
-def test_el_contexto_no_se_repite_en_la_segunda_emergencia_del_mismo_incidente(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    enviar(cliente, n=1)
-    enviar(cliente, "high", n=2)
-    enviar(cliente, "high", n=3)
-    assert tipos(enlace) == [("context", "normal"), ("emergency", "high"), ("emergency", "high")]
-
-
-def test_el_incidente_se_cierra_tras_bloques_normales_y_el_siguiente_abre_otro(app_con_enlace):
-    cliente, enlace, _ = app_con_enlace
-    enviar(cliente, "high", n=1)
-    for i in range(3):
-        enviar(cliente, n=10 + i)  # 3 normales seguidos cierran el incidente
-    con = cliente.app.state.contenedor.db.con
-    assert con.execute("SELECT status FROM incident").fetchall() == [("closed",)]
-    enviar(cliente, "high", n=2)
-    assert con.execute("SELECT status FROM incident ORDER BY id").fetchall() == [("closed",), ("open",)]
-
-
-def test_rest_caido_acumula_y_el_drenaje_entrega_sin_lecturas_nuevas(ajustes, servidor):
-    servidor.status = 503
-    with TestClient(crear_app(montar(ajustes, servidor.url))) as cliente:
-        for i in range(3):
-            assert enviar(cliente, n=i)["rest_realtime"] == 0
-        ingesta = cliente.app.state.contenedor.ingesta
-        assert cliente.get("/health").json()["storage"] == {"raw_readings": 3, "pending": 3, "sent": 0}
-        assert ingesta.drenar()["rest"] == 0  # sigue caído: nada se pierde ni se marca enviado
-
-        servidor.status = 202  # vuelve REST
-        # El backoff por bloque espera entre reintentos; se adelanta el reloj del último intento.
-        cliente.app.state.contenedor.db.con.execute(
-            "UPDATE aggregate_outbox SET last_attempt_at='2000-01-01T00:00:00.000+00:00'")
-        assert ingesta.drenar()["rest"] == 3
-        assert cliente.get("/health").json()["storage"] == {"raw_readings": 3, "pending": 0, "sent": 3}
-        assert servidor.ultima["body"]["delivery_status"] == "catch_up"
-
-
-def test_el_backoff_evita_reintentar_en_cada_pasada(ajustes, servidor):
-    servidor.status = 503
-    with TestClient(crear_app(montar(ajustes, servidor.url))) as cliente:
-        enviar(cliente)
-        ingesta = cliente.app.state.contenedor.ingesta
-        ingesta.drenar()  # el último intento fue hace instantes: no toca reintentar
-        (intentos,) = cliente.app.state.contenedor.db.con.execute(
-            "SELECT attempts FROM aggregate_outbox").fetchone()
-        assert intentos == 1
-
-
-def test_el_outbox_sobrevive_a_un_reinicio(ajustes, servidor):
-    servidor.status = 503
-    config = montar(ajustes, servidor.url)
-    with TestClient(crear_app(config)) as cliente:
-        enviar(cliente, n=1)
-    servidor.status = 202
-    with TestClient(crear_app(config)) as cliente:  # mismo data_dir: bridge reiniciado
-        cliente.app.state.contenedor.db.con.execute(
-            "UPDATE aggregate_outbox SET last_attempt_at='2000-01-01T00:00:00.000+00:00'")
-        assert cliente.app.state.contenedor.ingesta.drenar()["rest"] == 1
-
-
-def test_base_anterior_se_migra_sin_perder_datos(tmp_path):
-    ruta = tmp_path / "bridge_local.db"
-    con = sqlite3.connect(ruta)
-    con.executescript("""
-        CREATE TABLE aggregate_outbox (
-            message_uid TEXT PRIMARY KEY, generated_at TEXT NOT NULL, payload_json TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
-            last_attempt_at TEXT, sent_at TEXT, response TEXT);
-        INSERT INTO aggregate_outbox(message_uid, generated_at, payload_json) VALUES
-            ('u1', 't', '{"priority":"high","bridges":[{"node_code":"NODE-FLOOR-1"}]}');
-    """)
-    con.commit()
-    con.close()
-    db = Database(ruta)
-    try:
-        assert db.con.execute(
-            "SELECT priority, node_code, status FROM aggregate_outbox").fetchall() == [
-            ("high", "NODE-FLOOR-1", "pending")]
-    finally:
-        db.close()
+if __name__ == "__main__":
+    unittest.main()

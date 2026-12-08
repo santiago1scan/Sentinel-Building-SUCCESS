@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import FloorDetailPage from "./FloorDetailPage";
 
@@ -8,6 +8,11 @@ vi.mock("../../features/floors/services/floorsService", () => ({
     getMap: vi.fn(),
     uploadFloorplan: vi.fn(),
     deleteFloorplan: vi.fn(),
+  },
+}));
+vi.mock("../../shared/services/zonesService", () => ({
+  zonesService: {
+    clearGridCells: vi.fn(),
   },
 }));
 vi.mock("../../shared/services/nodesService", () => ({
@@ -24,6 +29,7 @@ vi.mock("../../shared/hooks/useAuthImage", () => ({
 }));
 
 import { floorsService } from "../../features/floors/services/floorsService";
+import { zonesService } from "../../shared/services/zonesService";
 import { nodesService } from "../../shared/services/nodesService";
 import { alertsService } from "../../shared/services/alertsService";
 
@@ -34,6 +40,7 @@ function renderPage(floorId = "10") {
     <MemoryRouter initialEntries={[`/panel/floors/${floorId}`]}>
       <Routes>
         <Route path="/panel/floors/:floorId" element={<FloorDetailPage />} />
+        <Route path="/panel/zones/:zoneId/grid" element={<div>Editor de grilla</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -94,5 +101,91 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
     expect(screen.getByText(/No hay zonas registradas en este piso/i)).toBeTruthy();
     expect(screen.getByText(/No hay nodos asignados/i)).toBeTruthy();
     expect(screen.getByText(/Sin alertas registradas para este piso/i)).toBeTruthy();
+  });
+
+  it("si falla el reemplazo del plano no borra las zonas marcadas existentes (SCRUM-122)", async () => {
+    floorsService.getMap.mockResolvedValue({
+      floor: {
+        floor_id: 10,
+        building_id: 1,
+        level: 1,
+        name: "Piso 1",
+        floorplan_url: "/floors/10/floorplan",
+        floorplan_width: 1280,
+        floorplan_height: 720,
+        grid_rows: 4,
+        grid_cols: 6,
+      },
+      zones: [{ zone_id: 21, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
+    });
+    nodesService.list.mockResolvedValue([]);
+    alertsService.list.mockResolvedValue([]);
+    floorsService.uploadFloorplan.mockRejectedValue(
+      new Error("La imagen debe tener resolución mínima HD (1280x720 px)."),
+    );
+
+    const { container } = renderPage("10");
+    await waitFor(() => expect(screen.getByText("Piso 1")).toBeTruthy());
+
+    const input = container.querySelector('input[type="file"]');
+    const file = new File(["jpg-bytes"], "plano-chico.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y continuar/i }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/1280x720/i));
+    expect(zonesService.clearGridCells).not.toHaveBeenCalled();
+    expect(screen.queryByText("Editor de grilla")).toBeNull();
+  });
+
+  it("al confirmar un reemplazo válido limpia las zonas después de subir y redirige al editor (SCRUM-122)", async () => {
+    const order = [];
+    floorsService.getMap.mockResolvedValue({
+      floor: {
+        floor_id: 10,
+        building_id: 1,
+        level: 1,
+        name: "Piso 1",
+        floorplan_url: "/floors/10/floorplan",
+        floorplan_width: 1280,
+        floorplan_height: 720,
+        grid_rows: 4,
+        grid_cols: 6,
+      },
+      zones: [{ zone_id: 21, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
+    });
+    nodesService.list.mockResolvedValue([]);
+    alertsService.list.mockResolvedValue([]);
+    floorsService.uploadFloorplan.mockImplementation(async () => {
+      order.push("upload");
+      return {
+        floor_id: 10,
+        building_id: 1,
+        level: 1,
+        name: "Piso 1",
+        floorplan_url: "/floors/10/floorplan",
+        floorplan_width: 1920,
+        floorplan_height: 1080,
+      };
+    });
+    zonesService.clearGridCells.mockImplementation(async () => {
+      order.push("clear");
+      return {};
+    });
+
+    const { container } = renderPage("10");
+    await waitFor(() => expect(screen.getByText("Piso 1")).toBeTruthy());
+
+    const input = container.querySelector('input[type="file"]');
+    const file = new File(["jpg-bytes"], "plano-hd.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar y continuar/i }));
+
+    await waitFor(() => expect(screen.getByText("Editor de grilla")).toBeTruthy());
+    expect(order).toEqual(["upload", "clear"]);
+    expect(zonesService.clearGridCells).toHaveBeenCalledWith(21);
   });
 });

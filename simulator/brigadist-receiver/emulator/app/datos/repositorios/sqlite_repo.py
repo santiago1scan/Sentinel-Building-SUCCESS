@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 
 class BrigadistSqliteRepo:
     """Persiste alertas, lecturas periódicas de 30 s y errores de integridad."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, max_packets: int | None = None) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
+        self.max_packets = max_packets
+        self.storage_warnings = 0
+        self.evicted_readings = 0
+        self.last_evicted_uid: str | None = None
+        self.last_rejection_reason: str | None = None
         self._lock = threading.RLock()
         self._con = sqlite3.connect(path, check_same_thread=False)
         self._con.row_factory = sqlite3.Row
@@ -108,8 +116,54 @@ class BrigadistSqliteRepo:
 
     def save_packet(self, record: dict[str, Any]) -> bool:
         with self._lock:
+            self.last_evicted_uid = None
+            self.last_rejection_reason = None
             if self.is_duplicate(record["message_uid"], record["node"], record["sequence"]):
+                self.last_rejection_reason = "duplicate"
                 return False
+
+            if self.max_packets is not None and self.max_packets > 0:
+                total = self._con.execute("SELECT COUNT(*) FROM lora_packets").fetchone()[0]
+                while total >= self.max_packets:
+                    oldest = self._con.execute(
+                        "SELECT message_uid FROM lora_packets WHERE frame_type = 'READING' "
+                        "ORDER BY rowid ASC LIMIT 1"
+                    ).fetchone()
+                    if oldest is not None:
+                        evicted_uid = oldest["message_uid"]
+                        self._con.execute(
+                            "DELETE FROM lora_packets WHERE message_uid = ?",
+                            (evicted_uid,),
+                        )
+                        total -= 1
+                        self.evicted_readings += 1
+                        self.storage_warnings += 1
+                        self.last_evicted_uid = evicted_uid
+                        logger.warning(
+                            "Receiver memory full (%d/%d): discarded oldest normal reading %s, alerts preserved",
+                            total + 1,
+                            self.max_packets,
+                            evicted_uid,
+                        )
+                    else:
+                        self.storage_warnings += 1
+                        if record["frame_type"] != "ALERT":
+                            self.last_rejection_reason = "memory_full_alerts_only"
+                            logger.warning(
+                                "Receiver memory full of alerts (%d/%d): discarded incoming normal reading %s",
+                                total,
+                                self.max_packets,
+                                record["message_uid"],
+                            )
+                            return False
+                        logger.warning(
+                            "Receiver memory full of alerts (%d/%d): preserving alerts and storing critical alert %s",
+                            total,
+                            self.max_packets,
+                            record["message_uid"],
+                        )
+                        break
+
             self._con.execute(
                 """
                 INSERT INTO lora_packets (

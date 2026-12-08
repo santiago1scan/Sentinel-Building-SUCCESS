@@ -104,6 +104,28 @@ class ServicioIngesta:
             self._bitacora.log("INFO", json.dumps(resultado, ensure_ascii=False))
             return resultado
 
+    def drenar(self, *, now: str | None = None, limit: int = 50) -> dict[str, int]:
+        """Reintenta en orden cronológico los lotes pendientes cuyo backoff ya expiró (US7 / SCRUM-66)."""
+        from app.core.tiempo import now_utc
+
+        ref_now = now or now_utc()
+        with self._candado:
+            rest_replayed = 0
+            for uid, codificado, _intentos in self._outbox.pending(limit=limit, now=ref_now):
+                payload = json.loads(codificado)
+                if not payload.get("bridges"):
+                    self._outbox.mark_attempt(uid, "agregado sin bridges")
+                    continue
+                if self._entregador.enviar_rest(uid, payload):
+                    rest_replayed += 1
+
+            por_mqtt = self._entregador.enviar_mqtt_pendientes(now=ref_now)
+            return {
+                "rest_replayed": rest_replayed,
+                "mqtt_replayed": len(por_mqtt),
+                "remaining": self._outbox.counts()["pending"],
+            }
+
     def almacenamiento(self) -> dict[str, int]:
         return {"raw_readings": self._lecturas.count(), **self._outbox.counts()}
 

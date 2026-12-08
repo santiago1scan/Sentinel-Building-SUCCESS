@@ -108,3 +108,70 @@ def test_resumen_critico_es_evento_de_emergencia():
     resumen = construir_resumen_lora(agregado)
     assert resumen["message_type"] == "emergency_event"
     assert resumen["delivery_status"] == "emergency"
+
+
+def test_lora_protocol_seal_raw_rechaza_payload_mayor_al_limite():
+    import uuid
+    from app.core.lora_protocol import MAX_FRAME_BYTES, READING, _seal_raw
+
+    with pytest.raises(ValueError, match=str(MAX_FRAME_BYTES)):
+        _seal_raw(READING, str(uuid.uuid4()), b"x" * 60, b"test-key")
+
+
+def test_virtual_sx1262_rechaza_y_loguea_payload_sobre_limite(caplog):
+    import logging
+    from app.core.lora_protocol import MAX_FRAME_BYTES
+    from app.datos.canales.lora_udp import VirtualSX1262
+
+    radio = VirtualSX1262(
+        node=1,
+        receiver_host="127.0.0.1",
+        receiver_port=9299,
+        key=b"test-key",
+        on_ack=lambda uid, st: None,
+    )
+    try:
+        oversized = b"A" * (MAX_FRAME_BYTES + 1)
+        with caplog.at_level(logging.ERROR):
+            res = radio.transmit_raw(oversized)
+        assert res["result"] == "PAYLOAD_TOO_LARGE"
+        assert res["bytes"] == MAX_FRAME_BYTES + 1
+        assert any("excede el limite" in rec.message for rec in caplog.records)
+    finally:
+        radio.close()
+
+
+def test_entregador_loguea_error_si_lora_rechaza_payload_grande(tmp_path):
+    from app.datos.canales.rest_client import RestClient
+    from app.datos.db import Database
+    from app.datos.repositorios.bitacora_repo import BitacoraRepo
+    from app.datos.repositorios.outbox_repo import OutboxRepo
+    from app.negocio.entrega import Entregador
+
+    db = Database(tmp_path / "b.db")
+    try:
+        bitacora = BitacoraRepo(db)
+        outbox = OutboxRepo(db, max_pending=50)
+        lora = LoraCanal(loss_rate=0, min_delay_ms=0, max_delay_ms=0, max_payload_bytes=10, seed=1)
+        entregador = Entregador(
+            rest=RestClient(None, "/x", timeout=1),
+            enlaces={},
+            tokens={},
+            lora=lora,
+            outbox=outbox,
+            bitacora=bitacora,
+        )
+        ok = entregador.enviar_lora({
+            "schema_version": "1.0",
+            "message_uid": "u-oversized",
+            "building_code": "SB-001",
+            "generated_at": "2026-12-07T00:00:00Z",
+            "sequence_number": 1,
+            "priority": "normal",
+            "bridges": [],
+        })
+        assert ok is False
+        rows = db.con.execute("SELECT level, detail FROM bridge_log").fetchall()
+        assert any(level == "ERROR" and "payload_too_large" in detail for level, detail in rows)
+    finally:
+        db.close()

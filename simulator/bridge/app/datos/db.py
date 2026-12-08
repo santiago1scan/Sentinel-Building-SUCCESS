@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS aggregate_outbox (
     status TEXT NOT NULL DEFAULT 'pending',
     attempts INTEGER NOT NULL DEFAULT 0,
     last_attempt_at TEXT,
+    next_retry_at TEXT,
     sent_at TEXT,
     response TEXT
 );
@@ -86,8 +87,17 @@ class Database:
         self.con.execute("PRAGMA busy_timeout=5000")
         self.con.executescript(SCHEMA)
         self._migrar_floorplan()
+        self._migrar_outbox()
         self.con.commit()
         self.lock = threading.Lock()
+
+    def _migrar_outbox(self) -> None:
+        cols = {
+            row[1]
+            for row in self.con.execute("PRAGMA table_info(aggregate_outbox)").fetchall()
+        }
+        if "next_retry_at" not in cols:
+            self.con.execute("ALTER TABLE aggregate_outbox ADD COLUMN next_retry_at TEXT")
 
     def _migrar_floorplan(self) -> None:
         cols = {

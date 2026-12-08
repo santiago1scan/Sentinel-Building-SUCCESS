@@ -1,12 +1,22 @@
 from __future__ import annotations
 
+import logging
 import random
 import socket
 import threading
 import time
 from collections.abc import Callable
 
-from app.core.lora_protocol import HUMAN_ACK, RADIO_ACK, LoRaFrame, decode, encode
+from app.core.lora_protocol import (
+    HUMAN_ACK,
+    MAX_FRAME_BYTES,
+    RADIO_ACK,
+    LoRaFrame,
+    decode,
+    encode,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class VirtualSX1262:
@@ -26,6 +36,20 @@ class VirtualSX1262:
         threading.Thread(target=self._listen, daemon=True).start()
 
     def transmit_raw(self, packet: bytes) -> dict[str, float | int | str]:
+        if len(packet) > MAX_FRAME_BYTES:
+            logger.error(
+                "LoRa payload rechazado: %d bytes excede el limite de %d bytes (nodo=%s)",
+                len(packet),
+                MAX_FRAME_BYTES,
+                self.node,
+            )
+            return {
+                "bytes": len(packet),
+                "latency_ms": 0,
+                "rssi_dbm": 0.0,
+                "snr_db": 0.0,
+                "result": "PAYLOAD_TOO_LARGE",
+            }
         latency_ms = random.randint(40, 120)
         time.sleep(latency_ms / 1000)
         dropped = random.random() < self.loss_rate

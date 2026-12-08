@@ -100,8 +100,8 @@ function FloorDetailPage() {
 
   async function handlePlanUpload(file) {
     const hadPlan = Boolean(floor.floorplan_url);
-    const clearedIds = hadPlan && hasMarkedZones ? await clearMarkedZones() : [];
     const updated = await floorsService.uploadFloorplan(floor.floor_id ?? floorId, file);
+    const clearedIds = hadPlan && hasMarkedZones ? await clearMarkedZones() : [];
     setState((prev) =>
       prev.status === "ready"
         ? {

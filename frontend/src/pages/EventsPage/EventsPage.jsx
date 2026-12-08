@@ -226,6 +226,12 @@ function EventsPage() {
                     {location && <span>Ubicación: {location}</span>}
                     {alert.sensor_code && <span>Sensor: {alert.sensor_code}</span>}
                     {range && <span>Rango normal: {range}</span>}
+                    {alert.deviation != null && (
+                      <span>
+                        Desviación: {Number(alert.deviation).toFixed(2)}
+                        {alert.unit ? ` ${alert.unit}` : ""}
+                      </span>
+                    )}
                     <span>Inicio: {formatDate(alert.started_at)}</span>
                   </p>
                 </div>
