@@ -412,15 +412,49 @@ class BrigadistService:
         except ValueError:
             return True
 
-    def network_stats(self, *, zone: str = "", minutes: int | None = None) -> dict[str, Any]:
+    @staticmethod
+    def _parse_iso(value: str) -> datetime:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+
+    def network_stats(
+        self,
+        *,
+        zone: str = "",
+        minutes: int | None = None,
+        from_ts: str | None = None,
+        to_ts: str | None = None,
+    ) -> dict[str, Any]:
         """Estadísticas de red y estado de nodos por zona filtrables por zona y tiempo (US27/US28)."""
+        from_dt = self._parse_iso(from_ts) if from_ts else None
+        to_dt = self._parse_iso(to_ts) if to_ts else None
+        if from_dt is not None and to_dt is not None and to_dt < from_dt:
+            raise ValueError("Invalid date range: end date must be after start date")
+
         all_packets = self.repo.list_recent_packets(limit=1000)
         zones_available = sorted({str(p["zone"]) for p in all_packets if p.get("zone")})
         zone_filter = zone.strip().upper()
 
+        def _in_range(raw_ts: str | None) -> bool:
+            if from_dt is not None or to_dt is not None:
+                if not raw_ts:
+                    return False
+                try:
+                    dt = self._parse_iso(raw_ts)
+                except ValueError:
+                    return False
+                if from_dt is not None and dt < from_dt:
+                    return False
+                if to_dt is not None and dt > to_dt:
+                    return False
+                return True
+            return self._within_minutes(raw_ts, minutes)
+
         filtered = [
             p for p in all_packets
-            if self._within_minutes(p.get("received_at"), minutes)
+            if _in_range(p.get("received_at"))
             and (not zone_filter or str(p.get("zone", "")).upper() == zone_filter)
         ]
 
@@ -470,6 +504,9 @@ class BrigadistService:
                     "sensor": ref["sensor"],
                     "battery_mv": latest["battery_mv"],
                     "rssi_dbm": latest.get("rssi_dbm"),
+                    "last_value": latest["value_real"] if latest.get("value_real") is not None else latest["value_scaled"],
+                    "last_unit": latest.get("unit") or "",
+                    "last_metric_label": latest.get("metric_label") or latest["sensor"],
                     "last_seen_at": latest["received_at"],
                 })
 
@@ -498,10 +535,14 @@ class BrigadistService:
         )
 
         counts = self.repo.counts()
+        active_nodes = len({int(p["node"]) for p in filtered})
         return {
             "zone_filter": zone_filter or None,
             "window_minutes": minutes,
+            "from_ts": from_ts,
+            "to_ts": to_ts,
             "zones_available": zones_available,
+            "active_nodes": active_nodes,
             "total_packets": len(filtered),
             "alerts_count": len(alerts_list),
             "readings_count": len(readings_list),
@@ -510,6 +551,7 @@ class BrigadistService:
             "avg_snr_db": round(sum(snr_vals) / len(snr_vals), 1) if snr_vals else None,
             "duplicate_frames": self.duplicate_frames,
             "invalid_frames": counts["invalid_frames"],
+            "empty_zone_message": "No nodes in this zone" if (zone_filter and not zones_summary) else None,
             "zones": zones_summary,
         }
 

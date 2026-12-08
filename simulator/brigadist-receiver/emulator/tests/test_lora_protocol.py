@@ -412,6 +412,42 @@ class LoRaProtocolAndReceiverTest(unittest.TestCase):
             finally:
                 service.close()
 
+    def test_scrum_103_104_stats_active_nodes_empty_zone_and_date_range_validation(self) -> None:
+        """US27/US28 (SCRUM-103/104): active_nodes, última lectura por nodo, zona vacía y validación from > to."""
+        key = b"us2728-test-key"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            service = BrigadistService(
+                "127.0.0.1",
+                0,
+                key,
+                root / "alerts.json",
+                db_path=root / "brigadist.db",
+                radio_mode="udp",
+            )
+            try:
+                r1 = LoRaFrame(READING, str(uuid.uuid4()), 1, 1, 0, 1, 1700000001, 250, 500, 12100, metric=1)
+                service._receive(encode(r1, key), ("127.0.0.1", 57001))
+
+                stats = service.network_stats()
+                self.assertEqual(stats["active_nodes"], 1)
+                self.assertIsNotNone(stats["zones"][0]["nodes"][0]["last_value"])
+                self.assertIsNone(stats["empty_zone_message"])
+
+                # Zona sin nodos registrados devuelve "No nodes in this zone".
+                empty = service.network_stats(zone="ZONE-EMPTY")
+                self.assertEqual(empty["active_nodes"], 0)
+                self.assertEqual(empty["empty_zone_message"], "No nodes in this zone")
+
+                # Rango de fechas inválido (to < from) lanza ValueError.
+                with self.assertRaises(ValueError):
+                    service.network_stats(
+                        from_ts="2026-12-07T12:00:00+00:00",
+                        to_ts="2026-12-07T10:00:00+00:00",
+                    )
+            finally:
+                service.close()
+
 
 if __name__ == "__main__":
     unittest.main()

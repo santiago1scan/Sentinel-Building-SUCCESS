@@ -212,6 +212,8 @@ function EventsPage() {
                     {alert.handled_by_user_id && (
                       <span className={styles.attended}>
                         <span aria-hidden="true">✓</span> Atendida
+                        {` · Usuario #${alert.handled_by_user_id}`}
+                        {alert.handled_at ? ` (${formatDate(alert.handled_at)})` : ""}
                       </span>
                     )}
                     <h3 className={styles.title}>

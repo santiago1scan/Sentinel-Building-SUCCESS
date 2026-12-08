@@ -31,7 +31,6 @@ class AlertCreate(AlertBase):
 
 class AlertUpdate(BaseModel):
     alert_code: str | None = None
-    handled_by_user_id: int | None = None
 
 
 class AlertRead(AlertBase):

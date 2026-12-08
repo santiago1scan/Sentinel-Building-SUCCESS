@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 
+from app.models.alert import Alert
 from app.models.reading import Reading
 from app.repositories.base import BaseRepository
 
@@ -36,8 +37,8 @@ class ReadingRepository(BaseRepository[Reading, Reading, Reading]):
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
-    async def get_alerts(self, reading_id: int) -> Sequence[Reading]:
+    async def get_alerts(self, reading_id: int) -> Sequence[Alert]:
         """Get alerts for a reading."""
-        stmt = select(Reading).where(Reading.reading_id == reading_id)
+        stmt = select(Alert).where(Alert.reading_id == reading_id).order_by(Alert.started_at.desc())
         result = await self.session.execute(stmt)
         return result.scalars().all()

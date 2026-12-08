@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import get_reading_service
+from app.schemas.alert import AlertRead
 from app.schemas.reading import ReadingCreate, ReadingRead
 from app.services.reading_service import ReadingService
 
@@ -66,7 +67,7 @@ async def get_readings_by_sequence_number(
     return await service.get_by_sequence_number(sequence_number)
 
 
-@router.get("/{reading_id}/alerts", response_model=Sequence[ReadingRead])
+@router.get("/{reading_id}/alerts", response_model=Sequence[AlertRead])
 async def get_reading_alerts(
     reading_id: int,
     service: ReadingService = Depends(get_reading_service),

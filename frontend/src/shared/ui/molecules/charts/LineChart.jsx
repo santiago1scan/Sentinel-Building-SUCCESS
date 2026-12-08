@@ -105,25 +105,54 @@ function LineChart({ series, unit = "", band = null, xRange = null, incidentStar
 
         {series.map((s) => {
           const style = SERIES_STYLE[s.id] ?? SERIES_STYLE.avg;
+          // Divide la serie en segmentos continuos donde no hay huecos (no_data / y == null).
+          const segments = [];
+          let current = [];
+          for (const p of s.points) {
+            if (p.no_data || p.y == null || Number.isNaN(p.y)) {
+              if (current.length > 0) {
+                segments.push(current);
+                current = [];
+              }
+            } else {
+              current.push(p);
+            }
+          }
+          if (current.length > 0) segments.push(current);
+
+          const validPoints = segments.flat();
+          const showDots =
+            style.markersOnly ||
+            style.emphasizePoints ||
+            validPoints.length === 1 ||
+            validPoints.length <= 24;
+
           return (
             <g key={s.id} className={styles[style.cls]}>
-              {!style.markersOnly && s.points.length > 1 && (
-                <polyline
-                  className={styles.line}
-                  strokeDasharray={style.dash}
-                  points={s.points.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
-                />
-              )}
-              {(style.markersOnly || style.emphasizePoints || s.points.length === 1 || s.points.length <= 24) &&
-                s.points.map((p, idx) => (
+              {!style.markersOnly &&
+                segments.map((seg, segIdx) =>
+                  seg.length > 1 ? (
+                    <polyline
+                      key={`${s.id}-seg-${segIdx}`}
+                      className={styles.line}
+                      strokeDasharray={style.dash}
+                      points={seg.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
+                    />
+                  ) : null,
+                )}
+              {validPoints.map((p, idx) =>
+                showDots || p.recovered ? (
                   <circle
                     key={`${p.x}-${idx}`}
                     className={styles.dot}
+                    data-recovered={p.recovered ? "true" : undefined}
+                    style={p.recovered ? { fill: "#a855f7", stroke: "#6b21a8" } : undefined}
                     cx={px(p.x)}
                     cy={py(p.y)}
-                    r={style.markersOnly || style.emphasizePoints ? 4 : 3}
+                    r={p.recovered ? 4.5 : style.markersOnly || style.emphasizePoints ? 4 : 3}
                   />
-                ))}
+                ) : null,
+              )}
             </g>
           );
         })}

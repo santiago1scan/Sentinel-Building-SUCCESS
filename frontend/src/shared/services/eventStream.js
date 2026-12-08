@@ -44,7 +44,12 @@ export function subscribeToStream(path, { onEvent, onError, baseUrl = BASE_URL }
 
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          if (!controller.signal.aborted) {
+            onError?.(new Error("Stream closed"));
+          }
+          break;
+        }
 
         buffer += decoder.decode(value, { stream: true });
 

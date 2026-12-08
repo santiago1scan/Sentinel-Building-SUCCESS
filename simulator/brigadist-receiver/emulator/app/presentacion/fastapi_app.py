@@ -218,6 +218,7 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
 
 <section id='view-zones' class='hidden'>
   <h2>Estadísticas de red y estado por zona (US27 / US28)</h2>
+  <div id='stats-alerts-banner'></div>
   <div class='toolbar'>
     <select id='stats-zone' class='filter-select' onchange='onStatsFilterChange()' aria-label='Filtrar por zona'>
       <option value=''>Todas las zonas</option>
@@ -229,7 +230,10 @@ h2{margin:6px 0 12px;font-size:15px;color:#9cb3a6;text-transform:uppercase;lette
       <option value='360'>Últimas 6 horas</option>
       <option value='1440'>Últimas 24 horas</option>
     </select>
+    <input id='stats-from' type='datetime-local' class='filter-select' aria-label='Fecha inicio' onchange='onStatsFilterChange()'>
+    <input id='stats-to' type='datetime-local' class='filter-select' aria-label='Fecha fin' onchange='onStatsFilterChange()'>
   </div>
+  <div id='stats-date-error' role='alert' class='meta' style='color:#ff6b6b;margin-bottom:8px'></div>
   <div id='net-kpis' class='kpi-grid'></div>
   <div id='zones-grid' class='zone-grid'></div>
 </section>
@@ -641,16 +645,17 @@ function renderZonesStats(net){
   sel.value = prev;
 
   document.getElementById('net-kpis').innerHTML =
+    `<div class='kpi'><div class='kpi-label'>Nodos activos</div><div class='kpi-val'>${net.active_nodes ?? 0}</div></div>`+
     `<div class='kpi'><div class='kpi-label'>Paquetes LoRa</div><div class='kpi-val'>${net.total_packets}</div></div>`+
     `<div class='kpi ${net.unconfirmed_alerts?'alert':''}'><div class='kpi-label'>Alertas sin confirmar</div><div class='kpi-val'>${net.unconfirmed_alerts}</div></div>`+
     `<div class='kpi'><div class='kpi-label'>Lecturas crudas</div><div class='kpi-val'>${net.readings_count}</div></div>`+
     `<div class='kpi'><div class='kpi-label'>RSSI promedio</div><div class='kpi-val'>${net.avg_rssi_dbm !== null ? net.avg_rssi_dbm + ' dBm' : '—'}</div></div>`+
-    `<div class='kpi'><div class='kpi-label'>SNR promedio</div><div class='kpi-val'>${net.avg_snr_db !== null ? net.avg_snr_db + ' dB' : '—'}</div></div>`+
-    `<div class='kpi'><div class='kpi-label'>Duplicadas / Rechazos</div><div class='kpi-val'>${net.duplicate_frames} / ${net.invalid_frames}</div></div>`;
+    `<div class='kpi'><div class='kpi-label'>SNR promedio</div><div class='kpi-val'>${net.avg_snr_db !== null ? net.avg_snr_db + ' dB' : '—'}</div></div>`;
 
   const grid = document.getElementById('zones-grid');
   if(!net.zones || !net.zones.length){
-    grid.innerHTML = `<div class='empty'>Sin tráfico registrado para los filtros seleccionados.</div>`;
+    const msg = net.empty_zone_message || (state.statsZone ? 'No nodes in this zone' : 'Sin tráfico registrado para los filtros seleccionados.');
+    grid.innerHTML = `<div class='empty'>${esc(msg)}</div>`;
     return;
   }
   grid.innerHTML = net.zones.map(z=>{
@@ -661,7 +666,7 @@ function renderZonesStats(net){
           ? `<span class='badge conf'>CONFIRMADA</span>`
           : `<span class='badge norm'>NORMAL</span>`);
     const nodeBtns = z.nodes.map(n=>
-      `<button class='sim-btn' onclick='openNodeFromZone(${n.node})'>${esc(n.node_code)} · ${esc(n.event)}</button>`
+      `<button class='sim-btn' onclick='openNodeFromZone(${n.node})'>${esc(n.node_code)} · ${esc(n.last_metric_label || n.event)}: ${n.last_value ?? '—'} ${esc(n.last_unit || '')} · ${esc((n.last_seen_at || '').slice(11, 19))}</button>`
     ).join('');
     return `<section class='card ${cls}'>
       <div class='card-top'><div class='node-title'>${esc(z.zone)}</div>${badge}</div>
@@ -671,11 +676,20 @@ function renderZonesStats(net){
   }).join('');
 }
 
-function applySnapshot(st, nodesRaw, al, rd, net, isOfflineCache){
+function applySnapshot(st, nodesRaw, al, rd, net, isOfflineCache, savedAt){
   const liveEl = document.getElementById('live-indicator');
   const liveTxt = document.getElementById('live-text');
   liveEl.classList.toggle('offline', Boolean(isOfflineCache));
-  liveTxt.textContent = isOfflineCache ? 'MODO CACHÉ OFFLINE' : 'RADIO ACTIVA';
+  const cacheTime = savedAt ? ' · ' + new Date(savedAt).toLocaleTimeString() : '';
+  liveTxt.textContent = isOfflineCache ? ('MODO CACHÉ OFFLINE' + cacheTime) : 'RADIO ACTIVA';
+
+  const statsBanner = document.getElementById('stats-alerts-banner');
+  if (statsBanner) {
+    const waiting = (al || []).filter(a => a.human_status === 'WAITING');
+    statsBanner.innerHTML = waiting.length
+      ? waiting.slice(0, 3).map(a => `<div class='card critical' style='margin-bottom:8px'><b>ALERTA ACTIVA</b> · ${esc(a.zone)} · NODE-${a.node} · ${esc(a.event)} · ${esc(a.received_at)}</div>`).join('')
+      : '';
+  }
 
   state.radioMode = st.radio_mode || 'udp';
   const nodes = state.filter==='waiting'
@@ -720,6 +734,18 @@ async function load(){
   const statsParams = new URLSearchParams();
   if(state.statsZone) statsParams.set('zone', state.statsZone);
   if(state.statsMinutes) statsParams.set('minutes', state.statsMinutes);
+  const fromEl = document.getElementById('stats-from');
+  const toEl = document.getElementById('stats-to');
+  const dateErrEl = document.getElementById('stats-date-error');
+  const fromVal = fromEl && fromEl.value ? new Date(fromEl.value).toISOString() : '';
+  const toVal = toEl && toEl.value ? new Date(toEl.value).toISOString() : '';
+  if (fromVal && toVal && new Date(toVal) < new Date(fromVal)) {
+    if (dateErrEl) dateErrEl.textContent = 'La fecha final no puede ser anterior a la fecha inicial.';
+    return;
+  }
+  if (dateErrEl) dateErrEl.textContent = '';
+  if (fromVal) statsParams.set('from_ts', fromVal);
+  if (toVal) statsParams.set('to_ts', toVal);
 
   try {
     const [st, nodesRaw, al, rd, net] = await Promise.all([
@@ -732,7 +758,7 @@ async function load(){
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({st, nodesRaw, al, rd, net, savedAt: Date.now()}));
     } catch (_) {}
-    applySnapshot(st, nodesRaw, al, rd, net, false);
+    applySnapshot(st, nodesRaw, al, rd, net, false, Date.now());
     if(state.openedNode){
       renderNodeDetailSummary();
       await loadNodeMetrics(state.openedNode);
@@ -740,10 +766,16 @@ async function load(){
   } catch (_) {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if(cached) applySnapshot(cached.st, cached.nodesRaw, cached.al, cached.rd, cached.net, true);
+      if(cached) applySnapshot(cached.st, cached.nodesRaw, cached.al, cached.rd, cached.net, true, cached.savedAt);
     } catch (_) {}
   }
 }
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+window.addEventListener('online', load);
+window.addEventListener('offline', load);
 
 load();
 setInterval(load, 2000);
@@ -792,8 +824,18 @@ def create_app() -> FastAPI:
     def stats(
         zone: str = Query(default=""),
         minutes: int | None = Query(default=None, ge=1, le=10080),
+        from_ts: str | None = Query(default=None),
+        to_ts: str | None = Query(default=None),
     ) -> dict[str, Any]:
-        return app.state.service.network_stats(zone=zone, minutes=minutes)
+        try:
+            return app.state.service.network_stats(
+                zone=zone,
+                minutes=minutes,
+                from_ts=from_ts,
+                to_ts=to_ts,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/nodes/{node}/metrics")
     def node_metrics(
@@ -834,6 +876,18 @@ def create_app() -> FastAPI:
         if not app.state.service.acknowledge(uid):
             raise HTTPException(status_code=404, detail="Alert not found")
         return {"ok": True}
+
+    @app.get("/sw.js")
+    def service_worker() -> HTMLResponse:
+        sw_js = (
+            "const CACHE='sentinel-brigadist-v1';"
+            "self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/']))));"
+            "self.addEventListener('fetch',e=>{"
+            "if(e.request.method!=='GET')return;"
+            "e.respondWith(fetch(e.request).then(r=>{const cl=r.clone();caches.open(CACHE).then(c=>c.put(e.request,cl));return r;}).catch(()=>caches.match(e.request)));"
+            "});"
+        )
+        return HTMLResponse(content=sw_js, media_type="application/javascript")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

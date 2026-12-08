@@ -44,15 +44,21 @@ class HistoryService:
             raise ValueError(f"At most {MAX_WINDOWS} half hours per request")
 
         readings = (await self.session.execute(
-            select(Reading.measured_at, Reading.aggregation, Reading.measured_value).where(
+            select(Reading.measured_at, Reading.received_at, Reading.aggregation, Reading.measured_value).where(
                 Reading.sensor_id == sensor_id, Reading.metric_id == metric.metric_id,
                 Reading.aggregation.in_(("avg", "max", "min")),
                 Reading.measured_at >= first, Reading.measured_at < first + count * WINDOW,
             ))).all()
         by_window: dict[datetime.datetime, dict[str, float]] = {}
-        for measured_at, aggregation, value in readings:
-            key = _floor_to_half_hour(measured_at.astimezone(datetime.timezone.utc))
+        recovered_windows: set[datetime.datetime] = set()
+        for measured_at, received_at, aggregation, value in readings:
+            measured_utc = measured_at.astimezone(datetime.timezone.utc)
+            key = _floor_to_half_hour(measured_utc)
             by_window.setdefault(key, {})[aggregation] = float(value)
+            if received_at is not None:
+                received_utc = received_at.astimezone(datetime.timezone.utc)
+                if (received_utc - measured_utc) > datetime.timedelta(minutes=2):
+                    recovered_windows.add(key)
 
         alerts = await AlertRepository(self.session).touching_window(
             sensor_id, metric.metric_id, first, first + count * WINDOW)
@@ -66,5 +72,6 @@ class HistoryService:
                               if a.started_at < w_end and (a.ended_at is None or a.ended_at >= w_start))
             rows.append(HistoryRow(window_start=w_start, window_end=w_end, avg=values.get("avg"),
                                    max=values.get("max"), min=values.get("min"), no_data=not values,
+                                   recovered=(w_start in recovered_windows),
                                    alert_ids=touching))
         return rows
