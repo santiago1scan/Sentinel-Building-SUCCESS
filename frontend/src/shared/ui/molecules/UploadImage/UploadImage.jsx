@@ -24,6 +24,8 @@ function UploadImage({
   onDelete = null,
   confirmReplaceWarning = null,
   confirmDeleteWarning = null,
+  readOnly = false,
+  emptyMessage = "Sin imagen cargada",
   className = "",
 }) {
   const inputRef = useRef(null);
@@ -116,6 +118,26 @@ function UploadImage({
       : pendingAction?.type === "delete"
         ? confirmDeleteWarning
         : null;
+
+  if (readOnly) {
+    return (
+      <div className={`${styles.wrapper} ${className}`.trim()}>
+        <div className={styles.stage}>
+          {src ? (
+            <div className={styles.readonlyFrame}>
+              <img src={src} alt={alt} className={styles.preview} data-fit={fit} />
+              {overlay}
+            </div>
+          ) : (
+            <div className={styles.readonlyEmpty}>
+              <MdAddPhotoAlternate className={styles.icon} aria-hidden="true" />
+              <span className={styles.hint}>{emptyMessage}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`${styles.wrapper} ${className}`.trim()}>

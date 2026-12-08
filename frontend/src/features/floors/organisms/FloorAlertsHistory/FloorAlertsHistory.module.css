@@ -1,0 +1,285 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
+  box-shadow: var(--shadow-card);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.sectionTitle {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+/* Barra de búsqueda y fechas con la estética glass/pill del PanelNavbar */
+.toolbarCapsule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 245, 251, 0.14);
+  background: rgba(7, 11, 20, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width: 900px) {
+  .toolbarCapsule {
+    width: 100%;
+    border-radius: 16px;
+    padding: 8px;
+  }
+}
+
+.searchPill,
+.datePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.searchPill:focus-within,
+.datePill:focus-within {
+  border-color: var(--acid-lime-border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.pillIcon {
+  font-size: 1rem;
+  color: var(--acid-lime);
+  flex-shrink: 0;
+}
+
+.searchInput {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 500;
+  width: 190px;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(241, 245, 251, 0.12);
+}
+
+@media (max-width: 900px) {
+  .divider {
+    display: none;
+  }
+  .searchPill,
+  .datePill {
+    flex: 1 1 200px;
+  }
+  .searchInput {
+    width: 100%;
+  }
+}
+
+.datePrefix {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.dateInput {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  color-scheme: dark;
+}
+
+.clearPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.clearPill:hover {
+  border-color: var(--acid-lime);
+  color: var(--acid-lime);
+}
+
+.dateError {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.empty,
+.emptyFiltered {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.emptyFiltered {
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table th,
+.table td {
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.sortBtn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sortBtn[data-active="true"] {
+  color: var(--acid-lime);
+}
+
+.sortIcon {
+  font-size: 0.95rem;
+  color: var(--acid-lime);
+}
+
+.sortIconMuted {
+  font-size: 0.95rem;
+  opacity: 0.45;
+}
+
+.codeCell {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82rem;
+}
+
+.inlineLink {
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.inlineLink:hover {
+  text-decoration: underline;
+}
+
+.badge,
+.statusTag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.badge[data-tone="emergencia"] {
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+  border: 1px solid var(--status-alert);
+}
+
+.badge[data-tone="leve"] {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border: 1px solid var(--status-warning);
+}
+
+.badge[data-tone="technical"] {
+  background: var(--cobalt-soft);
+  color: var(--cobalt-bright);
+  border: 1px solid var(--cobalt-border);
+}
+
+.statusTag[data-status="open"] {
+  background: var(--status-alert-bg);
+  color: var(--status-alert-text);
+}
+
+.statusTag[data-status="handled"] {
+  background: rgba(200, 255, 0, 0.12);
+  color: var(--acid-lime);
+}
+
+.statusTag[data-status="closed"] {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}

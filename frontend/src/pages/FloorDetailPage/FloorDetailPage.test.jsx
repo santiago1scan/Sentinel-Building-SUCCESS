@@ -6,6 +6,7 @@ import FloorDetailPage from "./FloorDetailPage";
 vi.mock("../../features/floors/services/floorsService", () => ({
   floorsService: {
     getMap: vi.fn(),
+    update: vi.fn(),
     uploadFloorplan: vi.fn(),
     deleteFloorplan: vi.fn(),
   },
@@ -46,12 +47,12 @@ function renderPage(floorId = "10") {
   );
 }
 
-describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
+describe("FloorDetailPage (US35 / SCRUM-143..148 y modo edición)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("muestra plano, zonas con enlace al editor de grilla, nodos del piso y alertas del piso", async () => {
+  it("muestra plano, zonas, nodos y alertas; al pulsar Editar piso muestra edición de info, plano y grilla", async () => {
     floorsService.getMap.mockResolvedValue({
       floor: {
         floor_id: 10,
@@ -65,7 +66,7 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
         grid_cols: 6,
       },
       zones: [
-        { zone_id: 21, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] },
+        { zone_id: 21, floor_id: 10, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] },
       ],
     });
     nodesService.list.mockResolvedValue([
@@ -76,14 +77,36 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
       { alert_id: 501, node_id: 31, zone_id: 21, alert_code: "HOTSPOT", started_at: "2026-12-06T12:00:00Z" },
       { alert_id: 502, node_id: 99, zone_id: 999, alert_code: "VIBRATION_HIGH", started_at: "2026-12-06T12:00:00Z" },
     ]);
+    floorsService.update.mockResolvedValue({
+      floor_id: 10,
+      building_id: 1,
+      level: 2,
+      name: "Piso 1 Renovado",
+    });
 
-    renderPage("10");
+    const { container } = renderPage("10");
 
     await waitFor(() => expect(screen.getByText("Piso 1")).toBeTruthy());
-    expect(screen.getByRole("link", { name: /Editar grilla/i }).getAttribute("href")).toBe("/panel/zones/21/grid");
-    expect(screen.getByRole("link", { name: /Ver nodo/i }).getAttribute("href")).toBe("/panel/nodes/31");
+    // En modo lectura no se muestran controles de edición todavía.
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.queryByRole("link", { name: /Editar grilla/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /Ver métricas de Nodo 1/i }).getAttribute("href")).toBe("/panel/nodes/31");
     expect(screen.getByText("HOTSPOT")).toBeTruthy();
     expect(screen.queryByText("VIBRATION_HIGH")).toBeNull();
+
+    // Al activar "Editar piso" aparecen las 3 opciones: info del piso, plano y grilla de zonas.
+    fireEvent.click(screen.getByRole("button", { name: /Editar piso/i }));
+    expect(container.querySelector('input[type="file"]')).toBeTruthy();
+    const gridLinks = screen.getAllByRole("link", { name: /Editar grilla/i });
+    expect(gridLinks.some((el) => el.getAttribute("href") === "/panel/zones/21/grid")).toBe(true);
+
+    // Editar información del piso y guardar.
+    fireEvent.change(screen.getByLabelText("Nombre del piso"), { target: { value: "Piso 1 Renovado" } });
+    fireEvent.change(screen.getByLabelText("Nivel"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/i }));
+
+    await waitFor(() => expect(floorsService.update).toHaveBeenCalledWith(10, { name: "Piso 1 Renovado", level: 2 }));
+    expect(screen.getByText("Piso 1 Renovado")).toBeTruthy();
   });
 
   it("muestra estados vacíos claros cuando faltan plano, zonas, nodos y alertas (SCRUM-148)", async () => {
@@ -116,7 +139,7 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
         grid_rows: 4,
         grid_cols: 6,
       },
-      zones: [{ zone_id: 21, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
+      zones: [{ zone_id: 21, floor_id: 10, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
     });
     nodesService.list.mockResolvedValue([]);
     alertsService.list.mockResolvedValue([]);
@@ -127,6 +150,7 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
     const { container } = renderPage("10");
     await waitFor(() => expect(screen.getByText("Piso 1")).toBeTruthy());
 
+    fireEvent.click(screen.getByRole("button", { name: /Editar piso/i }));
     const input = container.querySelector('input[type="file"]');
     const file = new File(["jpg-bytes"], "plano-chico.jpg", { type: "image/jpeg" });
     fireEvent.change(input, { target: { files: [file] } });
@@ -153,7 +177,7 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
         grid_rows: 4,
         grid_cols: 6,
       },
-      zones: [{ zone_id: 21, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
+      zones: [{ zone_id: 21, floor_id: 10, name: "Pasillo Norte", grid_cells: [{ row: 0, col: 0 }] }],
     });
     nodesService.list.mockResolvedValue([]);
     alertsService.list.mockResolvedValue([]);
@@ -177,6 +201,7 @@ describe("FloorDetailPage (US35 / SCRUM-143..148)", () => {
     const { container } = renderPage("10");
     await waitFor(() => expect(screen.getByText("Piso 1")).toBeTruthy());
 
+    fireEvent.click(screen.getByRole("button", { name: /Editar piso/i }));
     const input = container.querySelector('input[type="file"]');
     const file = new File(["jpg-bytes"], "plano-hd.jpg", { type: "image/jpeg" });
     fireEvent.change(input, { target: { files: [file] } });

@@ -6,3 +6,11 @@
   pointer-events: none;
   z-index: 1;
 }
+
+.zoneGroup {
+  transition: opacity 0.18s ease;
+}
+
+.labelGroup {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}

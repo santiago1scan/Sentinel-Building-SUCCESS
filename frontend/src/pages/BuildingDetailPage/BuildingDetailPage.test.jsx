@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("../../shared/services/buildingsService", () => ({ buildingsService: { getById: vi.fn() } }));
@@ -23,6 +23,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/panel/builders/1"]}>
       <Routes>
         <Route path="/panel/builders/:buildingId" element={<BuildingDetailPage />} />
+        <Route path="/panel/floors/:floorId" element={<div>Detalle del piso</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -76,5 +77,19 @@ describe("BuildingDetailPage con alertas", () => {
 
     const link = await screen.findByRole("link", { name: "Ver métricas de Nodo piso 1" });
     expect(link.getAttribute("href")).toBe("/panel/nodes/1");
+  });
+
+  it("al hacer click en el card del piso fuera de las zonas redirige al detalle del piso, pero dentro de zonas no", async () => {
+    useAlertedNodes.mockReturnValue({ statusByNode: {}, streamDown: false });
+    renderPage();
+
+    await screen.findByText("Zona piso 1");
+    // Click dentro del bloque de zonas no debe navegar al detalle del piso.
+    fireEvent.click(screen.getByText("Zona piso 1"));
+    expect(screen.queryByText("Detalle del piso")).toBeNull();
+
+    // Click fuera del bloque de zonas (ej. en las métricas del card del piso) sí redirige a /panel/floors/1.
+    fireEvent.click(screen.getByText("Operación normal"));
+    await waitFor(() => expect(screen.getByText("Detalle del piso")).toBeTruthy());
   });
 });

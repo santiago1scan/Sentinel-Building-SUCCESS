@@ -1,4 +1,4 @@
-/* Estado normal: zona como información de apoyo silenciosa y de bajo peso visual. */
+/* Estado normal compacto: apoyo discreto dentro del card de piso. */
 .zone {
   display: grid;
   align-content: start;
@@ -9,12 +9,79 @@
   background: rgba(5, 8, 17, 0.28);
   color: var(--text-muted);
   min-width: 0;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .zone:hover {
   border-color: var(--line);
   background: rgba(5, 8, 17, 0.48);
+}
+
+/* Variante protagonista (FloorDetailPage, estilo estadisticas.png): cards nítidos y diferenciados. */
+.zone[data-variant="featured"] {
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--zone-accent, var(--cobalt-bright));
+  background:
+    radial-gradient(circle at 95% 6%, rgba(37, 99, 235, 0.14), transparent 48%),
+    linear-gradient(165deg, var(--surface) 0%, var(--midnight-900) 100%);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+
+.zone[data-variant="featured"]:hover,
+.zone[data-variant="featured"][data-active="true"] {
+  border-color: var(--zone-accent, var(--acid-lime));
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+
+.zone[data-variant="featured"] .name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  opacity: 1;
+}
+
+.zone[data-variant="featured"] .id {
+  font-size: 0.78rem;
+  opacity: 0.92;
+}
+
+.zone[data-variant="featured"] .markBtn {
+  padding: 0.38rem 0.78rem;
+  border-color: var(--acid-lime-border);
+  background: rgba(200, 255, 0, 0.1);
+  color: var(--acid-lime);
+  font-size: 0.78rem;
+}
+
+.zone[data-variant="featured"] .markBtn:hover {
+  background: var(--acid-lime);
+  color: var(--on-acid-lime);
+}
+
+.colorSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+.normalTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--acid-lime-border);
+  background: rgba(200, 255, 0, 0.08);
+  color: var(--acid-lime);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 /* Solo cuando la zona tiene alerta o revisión adquiere protagonismo visual. */

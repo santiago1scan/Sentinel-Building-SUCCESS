@@ -1,16 +1,5 @@
+import { getZoneColor } from "../../zonePalette";
 import styles from "./FloorZonesOverlay.module.css";
-
-const ZONE_PALETTE = [
-  { fill: "rgba(30, 64, 175, 0.45)", stroke: "rgba(30, 64, 175, 0.9)" },
-  { fill: "rgba(13, 148, 136, 0.45)", stroke: "rgba(13, 148, 136, 0.9)" },
-  { fill: "rgba(124, 58, 237, 0.45)", stroke: "rgba(124, 58, 237, 0.9)" },
-  { fill: "rgba(21, 128, 61, 0.45)", stroke: "rgba(21, 128, 61, 0.9)" },
-];
-
-const ALERT_COLORS = {
-  alert: { fill: "rgba(153, 27, 27, 0.55)", stroke: "rgba(153, 27, 27, 0.95)" },
-  warning: { fill: "rgba(161, 98, 7, 0.5)", stroke: "rgba(161, 98, 7, 0.95)" },
-};
 
 function zoneAlertTone(nodes = []) {
   if (nodes.some((n) => n.alertStatus === "alert")) return "alert";
@@ -18,15 +7,37 @@ function zoneAlertTone(nodes = []) {
   return null;
 }
 
+function getZoneCentroid(cells) {
+  let sumX = 0;
+  let sumY = 0;
+  for (const c of cells) {
+    sumX += c.col + 0.5;
+    sumY += c.row + 0.5;
+  }
+  return { x: sumX / cells.length, y: sumY / cells.length };
+}
+
 /**
- * Superposición SVG ligera de las celdas marcadas de cada zona sobre el plano del piso.
- * Si algún nodo de la zona tiene alerta activa, pinta esa zona en rojo o ámbar en vivo.
+ * Superposición SVG de las celdas marcadas de cada zona sobre el plano del piso.
+ * - Comparte paleta con ZoneBox para correspondencia visual inmediata.
+ * - Resalta zonas en alerta (rojo/ámbar) y responde al hover/selección (`activeZoneId`).
+ * - Con `showLabels`, muestra el nombre de cada zona directamente sobre el plano.
  */
-function FloorZonesOverlay({ floor, zones = [], nodesByZone = {} }) {
+function FloorZonesOverlay({
+  floor,
+  zones = [],
+  nodesByZone = {},
+  activeZoneId = null,
+  showLabels = false,
+}) {
   const rows = floor?.grid_rows ?? 12;
   const cols = floor?.grid_cols ?? 20;
-  const markedZones = zones.filter((z) => z.grid_cells?.length > 0);
+  const markedZones = zones
+    .map((zone, index) => ({ zone, index }))
+    .filter(({ zone }) => zone.grid_cells?.length > 0);
   if (markedZones.length === 0) return null;
+
+  const hasActive = activeZoneId != null;
 
   return (
     <svg
@@ -35,11 +46,32 @@ function FloorZonesOverlay({ floor, zones = [], nodesByZone = {} }) {
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {markedZones.map((zone, index) => {
+      {markedZones.map(({ zone, index }) => {
         const tone = zoneAlertTone(nodesByZone[zone.zone_id]);
-        const colors = tone ? ALERT_COLORS[tone] : ZONE_PALETTE[index % ZONE_PALETTE.length];
+        const colors = getZoneColor(index, tone);
+        const isActive = activeZoneId === zone.zone_id;
+        const opacity = hasActive && !isActive ? 0.34 : 1;
+        const centroid = showLabels ? getZoneCentroid(zone.grid_cells) : null;
+        const shortLabel =
+          zone.name.length > 16 ? `${zone.name.slice(0, 15)}…` : zone.name;
+        const pillW = Math.min(cols - 0.4, Math.max(2.6, shortLabel.length * 0.28 + 0.8));
+        const pillH = Math.max(0.68, rows * 0.068);
+        const labelX = centroid
+          ? Math.min(Math.max(centroid.x, pillW / 2 + 0.15), cols - pillW / 2 - 0.15)
+          : 0;
+        const labelY = centroid
+          ? Math.min(Math.max(centroid.y, pillH / 2 + 0.15), rows - pillH / 2 - 0.15)
+          : 0;
+
         return (
-          <g key={zone.zone_id}>
+          <g
+            key={zone.zone_id}
+            className={styles.zoneGroup}
+            style={{ opacity }}
+            data-zone-id={zone.zone_id}
+            data-active={isActive ? "true" : "false"}
+            data-tone={tone ?? "normal"}
+          >
             {zone.grid_cells.map((cell) => (
               <rect
                 key={`${cell.row}:${cell.col}`}
@@ -47,11 +79,38 @@ function FloorZonesOverlay({ floor, zones = [], nodesByZone = {} }) {
                 y={cell.row}
                 width={1}
                 height={1}
-                fill={colors.fill}
+                fill={isActive ? colors.fillActive : colors.fill}
                 stroke={colors.stroke}
-                strokeWidth={0.06}
+                strokeWidth={isActive ? 0.11 : 0.065}
               />
             ))}
+
+            {showLabels && centroid && (
+              <g className={styles.labelGroup}>
+                <rect
+                  x={labelX - pillW / 2}
+                  y={labelY - pillH / 2}
+                  width={pillW}
+                  height={pillH}
+                  rx={pillH * 0.42}
+                  fill="rgba(5, 8, 17, 0.86)"
+                  stroke={colors.stroke}
+                  strokeWidth={isActive ? 0.08 : 0.05}
+                />
+                <text
+                  x={labelX}
+                  y={labelY + pillH * 0.04}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill="#f8fafc"
+                  fontSize={pillH * 0.5}
+                  fontWeight="700"
+                  fontFamily="var(--font-sans, sans-serif)"
+                >
+                  {shortLabel}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}

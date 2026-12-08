@@ -1,0 +1,81 @@
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.summary {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* Cápsula glass idéntica a la estética de PanelNavbar */
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 245, 251, 0.14);
+  background: rgba(7, 11, 20, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+.arrow,
+.pageBtn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.arrow {
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+.arrow:hover:not(:disabled),
+.pageBtn:hover:not(.pageBtnActive) {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.pageBtnActive {
+  background: var(--acid-lime);
+  border-color: var(--acid-lime);
+  color: var(--on-acid-lime);
+  box-shadow: var(--shadow-glow-lime);
+}
+
+.ellipsis {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  user-select: none;
+}

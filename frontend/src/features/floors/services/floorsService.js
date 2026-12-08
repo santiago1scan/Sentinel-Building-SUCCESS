@@ -14,6 +14,11 @@ export const floorsService = {
     return httpClient.post("/floors", payload);
   },
 
+  /** Payload: { name?, level?, grid_rows?, grid_cols? }. */
+  update(floorId, payload) {
+    return httpClient.patch(`/floors/${floorId}`, payload);
+  },
+
   uploadFloorplan(floorId, file) {
     const form = new FormData();
     form.append("file", file);

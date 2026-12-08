@@ -71,12 +71,20 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
     );
   }
 
+  function handleCardClick(event) {
+    if (!hasMedia) return;
+    if (event.target.closest('[data-zones-section="true"]')) return;
+    if (event.target.closest('a, button, input, [role="dialog"]')) return;
+    navigate(`/panel/floors/${floor.floor_id}`);
+  }
+
   return (
     <section
       className={styles.floor}
       data-has-media={hasMedia ? "true" : "false"}
       data-floor-status={floorStatus}
       aria-label={title}
+      onClick={handleCardClick}
     >
       {hasMedia && (
         <div className={styles.mediaCol}>
@@ -88,6 +96,7 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
             deleteLabel="Eliminar plano"
             hint=".jpg HD · Máx. 5 MB"
             fit="contain"
+            readOnly={Boolean(floor.floorplan_url)}
             overlay={
               <FloorZonesOverlay
                 floor={floor}
@@ -176,7 +185,11 @@ function FloorSection({ floor = null, title, levelText, zones, nodesByZone, onFl
           </div>
         </dl>
 
-        <div className={styles.zonesSection} data-has-alert={hasAnyAlert ? "true" : "false"}>
+        <div
+          className={styles.zonesSection}
+          data-zones-section="true"
+          data-has-alert={hasAnyAlert ? "true" : "false"}
+        >
           <p className={styles.zonesLabel}>
             {hasAnyAlert
               ? "Zonas con alerta prioritaria y cobertura del piso"
