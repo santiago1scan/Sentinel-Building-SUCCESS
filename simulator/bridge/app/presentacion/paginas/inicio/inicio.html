@@ -2,7 +2,7 @@
 {% from "_componentes/macros.html" import encabezado, estado_red, indicador, pie, seccion, tarjeta_grafica %}
 
 {% block titulo %}Sentinel Building — Lecturas del nodo{% endblock %}
-{% block estilos %}<link rel="stylesheet" href="/paginas/inicio/inicio.css?v=2">{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="/paginas/inicio/inicio.css?v=4">{% endblock %}
 
 {% block contenido %}
   {% call encabezado("Panel de lecturas del nodo") %}
@@ -31,19 +31,17 @@
   </section>
 
   <div id="seccionPlano" hidden>
-  {% call seccion("plano", "Plano del piso", "Imagen .jpg (máx. 5 MB) y zona en grilla guardadas en la BD local del bridge") %}
+  {% call seccion("plano", "Plano del piso", "Sincronizado en tiempo real con el panel principal (imagen .jpg HD, cuadrícula y celdas de zona)") %}
     <div class="plano-card">
       <div id="planoVisor" class="plano-visor">
         <div id="planoVacio" class="plano-vacio">
-          <p>Este bridge todavía no tiene un plano cargado.</p>
+          <p>Este piso todavía no tiene un plano cargado.</p>
           <button id="btnSubirPlanoVacio" class="button-primary" type="button">Subir plano (.jpg)</button>
         </div>
         <div id="planoStage" class="plano-stage" hidden>
-          <img id="planoImg" alt="Plano del piso de {{ nodo }}">
-          <div id="planoGrilla" class="plano-grilla" aria-label="Grilla de zonas"></div>
-          <div id="planoZonaBox" class="plano-zona-box">
-            <span class="plano-zona-tag">{{ nodo }}</span>
-          </div>
+          <img id="planoImg" alt="Plano del piso de {{ nodo }}" draggable="false">
+          <div id="planoGrilla" class="plano-grilla" role="grid" aria-label="Grilla de zonas"></div>
+          <div id="planoEtiquetas" class="plano-etiquetas" aria-hidden="true"></div>
         </div>
       </div>
 
@@ -51,40 +49,30 @@
         <input id="planoFileInput" type="file" accept=".jpg,.jpeg,image/jpeg" hidden>
         <div class="plano-acciones">
           <button id="btnCambiarPlano" class="button-primary" type="button">Subir plano</button>
+          <button id="btnLimpiarZona" class="button-neutral" type="button" hidden>Limpiar selección</button>
           <button id="btnEliminarPlano" class="button-danger" type="button" hidden>Eliminar</button>
         </div>
-        <p id="planoMeta" class="plano-meta">Sin archivo · .jpg hasta 5 MB · se guarda en bridge_local.db</p>
+        <p id="planoMeta" class="plano-meta">Sin archivo · .jpg HD hasta 5 MB · sincronizado con el frontend</p>
 
-        <div id="planoZonaForm" hidden>
-          <div class="plano-grid-form">
-            <div class="field">
-              <label for="gridCols">Columnas</label>
-              <input id="gridCols" type="number" min="1" max="20" value="6">
-            </div>
-            <div class="field">
-              <label for="gridRows">Filas</label>
-              <input id="gridRows" type="number" min="1" max="20" value="4">
-            </div>
-            <div class="field">
-              <label for="zoneX">Zona X</label>
-              <input id="zoneX" type="number" min="0" max="19" value="0">
-            </div>
-            <div class="field">
-              <label for="zoneY">Zona Y</label>
-              <input id="zoneY" type="number" min="0" max="19" value="0">
-            </div>
-            <div class="field">
-              <label for="zoneW">Ancho (celdas)</label>
-              <input id="zoneW" type="number" min="1" max="20" value="2">
-            </div>
-            <div class="field">
-              <label for="zoneH">Alto (celdas)</label>
-              <input id="zoneH" type="number" min="1" max="20" value="2">
-            </div>
+        <div id="planoZonaInfo" class="plano-zona-info" hidden>
+          <p id="planoResumenGrilla" class="plano-resumen"></p>
+          <div class="plano-leyenda" aria-label="Leyenda de cuadrícula">
+            <span class="plano-leyenda-item">
+              <span class="plano-swatch" data-kind="selected" aria-hidden="true"></span>
+              Esta zona
+            </span>
+            <span class="plano-leyenda-item">
+              <span class="plano-swatch" data-kind="occupied" aria-hidden="true"></span>
+              Otra zona
+            </span>
+            <span class="plano-leyenda-item">
+              <span class="plano-swatch" aria-hidden="true"></span>
+              Disponible
+            </span>
           </div>
-          <div class="plano-acciones" style="margin-top:10px">
-            <button id="btnGuardarZona" class="button-neutral" type="button">Guardar zona en BD local</button>
-          </div>
+          <p id="planoHint" class="plano-hint">
+            Haz clic o arrastra sobre la cuadrícula para marcar esta zona. Los cambios se sincronizan automáticamente con el panel principal.
+          </p>
         </div>
         <p id="planoMsg" class="plano-msg" role="status"></p>
       </div>
@@ -131,95 +119,269 @@
     refrescar();
     setInterval(refrescar, 30000);
 
-    // ---- Plano del piso + grilla de zona en BD local ----
+    // ---- Plano del piso + cuadrícula de celdas sincronizada bidireccionalmente ----
     (() => {
       const MAX_JPG_BYTES = 5 * 1024 * 1024;
       const byId = (id) => document.getElementById(id);
+      const cellKey = (row, col) => `${row}:${col}`;
       const fileInput = byId("planoFileInput");
       const visor = byId("planoVisor");
       const vacio = byId("planoVacio");
       const stage = byId("planoStage");
       const img = byId("planoImg");
       const grilla = byId("planoGrilla");
-      const zonaBox = byId("planoZonaBox");
+      const etiquetas = byId("planoEtiquetas");
       const meta = byId("planoMeta");
       const msg = byId("planoMsg");
-      const zonaForm = byId("planoZonaForm");
+      const zonaInfo = byId("planoZonaInfo");
+      const resumenGrilla = byId("planoResumenGrilla");
+      const planoHint = byId("planoHint");
+      const btnSubirVacio = byId("btnSubirPlanoVacio");
       const btnCambiar = byId("btnCambiarPlano");
+      const btnLimpiar = byId("btnLimpiarZona");
       const btnEliminar = byId("btnEliminarPlano");
+
+      let ultimoEstadoPlano = null;
+      let syncEnCurso = false;
+      let guardandoZona = false;
+      let dragMode = null; // true = seleccionar, false = deseleccionar, null = inactivo
+      let dragChanged = false;
+      let selectedCells = new Set();
+      let occupiedByOthers = new Map();
+      let lastImageUrl = "";
 
       const setMsg = (texto, esError = false) => {
         msg.textContent = texto || "";
         msg.classList.toggle("error", esError);
       };
 
-      function leerZonaInputs() {
-        const grid_cols = Math.max(1, Math.min(20, Number(byId("gridCols").value) || 6));
-        const grid_rows = Math.max(1, Math.min(20, Number(byId("gridRows").value) || 4));
-        const zone_w = Math.max(1, Math.min(grid_cols, Number(byId("zoneW").value) || 1));
-        const zone_h = Math.max(1, Math.min(grid_rows, Number(byId("zoneH").value) || 1));
-        const zone_x = Math.max(0, Math.min(grid_cols - zone_w, Number(byId("zoneX").value) || 0));
-        const zone_y = Math.max(0, Math.min(grid_rows - zone_h, Number(byId("zoneY").value) || 0));
-        return { grid_cols, grid_rows, zone_x, zone_y, zone_w, zone_h };
+      const tieneSesion = () =>
+        Boolean(window.__sentinelUser && typeof window.__sentinelUser.getIdToken === "function");
+
+      async function authHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (tieneSesion()) {
+          try {
+            const token = await window.__sentinelUser.getIdToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          } catch (_) {}
+        }
+        return headers;
       }
 
-      function pintarGrilla(z) {
-        grilla.style.gridTemplateColumns = `repeat(${z.grid_cols}, 1fr)`;
-        grilla.style.gridTemplateRows = `repeat(${z.grid_rows}, 1fr)`;
+      function cellsFromSet(set) {
+        return Array.from(set)
+          .map((key) => {
+            const [row, col] = key.split(":").map(Number);
+            return { row, col };
+          })
+          .sort((a, b) => a.row - b.row || a.col - b.col);
+      }
+
+      function pintarEtiquetas(cols, rows, zoneName, myCells, otherZones) {
+        etiquetas.textContent = "";
+        const grupos = [];
+        if (myCells.length > 0) {
+          grupos.push({
+            nombre: zoneName || (ultimoEstadoPlano && ultimoEstadoPlano.node_code) || "Zona",
+            cells: myCells,
+            propia: true,
+          });
+        }
+        for (const z of otherZones || []) {
+          if (Array.isArray(z.grid_cells) && z.grid_cells.length > 0) {
+            grupos.push({ nombre: z.name || `Zona ${z.zone_id}`, cells: z.grid_cells, propia: false });
+          }
+        }
+        for (const g of grupos) {
+          let sumX = 0;
+          let sumY = 0;
+          for (const c of g.cells) {
+            sumX += c.col + 0.5;
+            sumY += c.row + 0.5;
+          }
+          const cx = (sumX / g.cells.length / cols) * 100;
+          const cy = (sumY / g.cells.length / rows) * 100;
+          const pill = document.createElement("span");
+          pill.className = g.propia ? "plano-zona-tag" : "plano-zona-tag otra";
+          pill.textContent = g.nombre;
+          pill.style.left = `${Math.min(92, Math.max(8, cx))}%`;
+          pill.style.top = `${Math.min(92, Math.max(8, cy))}%`;
+          etiquetas.appendChild(pill);
+        }
+      }
+
+      function actualizarResumen() {
+        if (!ultimoEstadoPlano) return;
+        const cols = Number(ultimoEstadoPlano.grid_cols) || 20;
+        const rows = Number(ultimoEstadoPlano.grid_rows) || 12;
+        const floorTxt = ultimoEstadoPlano.floor_name || (ultimoEstadoPlano.floor_id ? `Piso #${ultimoEstadoPlano.floor_id}` : "Piso");
+        const zoneTxt = ultimoEstadoPlano.zone_name || ultimoEstadoPlano.node_code;
+        const n = selectedCells.size;
+        resumenGrilla.textContent =
+          `${floorTxt} · ${zoneTxt} · Cuadrícula ${rows}×${cols} · ${n} ${n === 1 ? "celda seleccionada" : "celdas seleccionadas"}`;
+        btnLimpiar.disabled = guardandoZona || n === 0 || !tieneSesion();
+        const editable = tieneSesion();
+        btnSubirVacio.disabled = !editable;
+        btnCambiar.disabled = !editable;
+        btnEliminar.disabled = !editable || guardandoZona;
+        planoHint.textContent = editable
+          ? "Haz clic o arrastra sobre la cuadrícula para marcar esta zona. Los cambios se sincronizan automáticamente con el panel principal."
+          : "Inicia sesión para editar el plano o la zona y sincronizar cambios automáticamente con el panel principal.";
+      }
+
+      function pintarGrilla(d) {
+        const cols = Number(d.grid_cols) || 20;
+        const rows = Number(d.grid_rows) || 12;
+        const editable = tieneSesion();
+
+        grilla.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grilla.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        grilla.dataset.editable = editable ? "true" : "false";
         grilla.textContent = "";
-        for (let r = 0; r < z.grid_rows; r++) {
-          for (let c = 0; c < z.grid_cols; c++) {
-            const cell = document.createElement("div");
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const key = cellKey(r, c);
+            const occupiedName = occupiedByOthers.get(key);
+            const isSelected = selectedCells.has(key);
+            const state = occupiedName ? "occupied" : isSelected ? "selected" : "free";
+
+            const cell = document.createElement("button");
+            cell.type = "button";
             cell.className = "plano-celda";
-            cell.title = `Celda (${c}, ${r}) · clic para mover zona`;
-            cell.addEventListener("click", () => {
-              const cur = leerZonaInputs();
-              byId("zoneX").value = String(Math.min(c, cur.grid_cols - cur.zone_w));
-              byId("zoneY").value = String(Math.min(r, cur.grid_rows - cur.zone_h));
-              pintarGrilla(leerZonaInputs());
+            cell.dataset.state = state;
+            cell.dataset.row = String(r);
+            cell.dataset.col = String(c);
+            cell.disabled = Boolean(occupiedName) || !editable;
+            cell.setAttribute("aria-pressed", String(isSelected));
+            cell.title = occupiedName
+              ? `Ocupada por ${occupiedName}`
+              : `Fila ${r + 1}, Columna ${c + 1}`;
+
+            cell.addEventListener("pointerdown", (e) => {
+              if (occupiedName || !editable || guardandoZona) return;
+              e.preventDefault();
+              const nextState = !selectedCells.has(key);
+              dragMode = nextState;
+              dragChanged = true;
+              aplicarCeldaLocal(cell, key, nextState);
             });
+
+            cell.addEventListener("pointerenter", () => {
+              if (dragMode === null || occupiedName || !editable || guardandoZona) return;
+              if (selectedCells.has(key) !== dragMode) {
+                dragChanged = true;
+                aplicarCeldaLocal(cell, key, dragMode);
+              }
+            });
+
             grilla.appendChild(cell);
           }
         }
-        zonaBox.style.left = `${(z.zone_x / z.grid_cols) * 100}%`;
-        zonaBox.style.top = `${(z.zone_y / z.grid_rows) * 100}%`;
-        zonaBox.style.width = `${(z.zone_w / z.grid_cols) * 100}%`;
-        zonaBox.style.height = `${(z.zone_h / z.grid_rows) * 100}%`;
+
+        pintarEtiquetas(cols, rows, d.zone_name, cellsFromSet(selectedCells), d.other_zones);
+        actualizarResumen();
       }
 
-      let ultimoEstadoPlano = null;
-      let syncEnCurso = false;
+      function aplicarCeldaLocal(cellEl, key, shouldSelect) {
+        if (shouldSelect) selectedCells.add(key);
+        else selectedCells.delete(key);
+        cellEl.dataset.state = shouldSelect ? "selected" : "free";
+        cellEl.setAttribute("aria-pressed", String(shouldSelect));
+        if (ultimoEstadoPlano) {
+          pintarEtiquetas(
+            Number(ultimoEstadoPlano.grid_cols) || 20,
+            Number(ultimoEstadoPlano.grid_rows) || 12,
+            ultimoEstadoPlano.zone_name,
+            cellsFromSet(selectedCells),
+            ultimoEstadoPlano.other_zones,
+          );
+        }
+        actualizarResumen();
+      }
+
+      async function guardarCeldasSincronizadas() {
+        if (guardandoZona || !ultimoEstadoPlano || !ultimoEstadoPlano.has_plan) return;
+        const headers = await authHeaders({ "Content-Type": "application/json" });
+        if (!headers.Authorization) {
+          setMsg("Inicia sesión para sincronizar los cambios de la zona con el frontend.", true);
+          return;
+        }
+        guardandoZona = true;
+        actualizarResumen();
+        setMsg("Sincronizando zona con el panel principal…");
+        try {
+          const r = await fetch("/api/plano/zona", {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({ cells: cellsFromSet(selectedCells) }),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+          aplicarPlano(data);
+          setMsg("Zona sincronizada con el panel principal ✓");
+        } catch (e) {
+          setMsg(e.message, true);
+          await sincronizarPlanoAuto(true);
+        } finally {
+          guardandoZona = false;
+          actualizarResumen();
+        }
+      }
+
+      window.addEventListener("pointerup", () => {
+        if (dragMode !== null) {
+          const changed = dragChanged;
+          dragMode = null;
+          dragChanged = false;
+          if (changed) guardarCeldasSincronizadas();
+        }
+      });
 
       function aplicarPlano(d) {
         ultimoEstadoPlano = d;
+        selectedCells = new Set(
+          (Array.isArray(d.grid_cells) ? d.grid_cells : []).map((c) => cellKey(c.row, c.col)),
+        );
+        occupiedByOthers = new Map();
+        for (const other of Array.isArray(d.other_zones) ? d.other_zones : []) {
+          for (const c of Array.isArray(other.grid_cells) ? other.grid_cells : []) {
+            occupiedByOthers.set(cellKey(c.row, c.col), other.name || `Zona ${other.zone_id}`);
+          }
+        }
+
         if (!d.has_plan) {
+          lastImageUrl = "";
           visor.classList.remove("con-imagen");
           vacio.hidden = false;
           stage.hidden = true;
-          zonaForm.hidden = true;
+          zonaInfo.hidden = true;
+          btnLimpiar.hidden = true;
           btnEliminar.hidden = true;
           btnCambiar.textContent = "Subir plano";
-          meta.textContent = "Sin archivo · .jpg hasta 5 MB · se guarda en bridge_local.db";
+          meta.textContent = "Sin archivo · .jpg HD hasta 5 MB · sincronizado con el frontend";
+          actualizarResumen();
           return;
         }
+
         visor.classList.add("con-imagen");
         vacio.hidden = true;
         stage.hidden = false;
-        zonaForm.hidden = false;
+        zonaInfo.hidden = false;
+        btnLimpiar.hidden = false;
         btnEliminar.hidden = false;
         btnCambiar.textContent = "Cambiar plano";
-        img.src = d.image_url;
+        if (d.image_url && d.image_url !== lastImageUrl) {
+          lastImageUrl = d.image_url;
+          img.src = d.image_url;
+        }
         const dims = d.width && d.height ? `${d.width}×${d.height} px` : "JPG";
+        const floorTxt = d.floor_name || (d.floor_id ? `Piso #${d.floor_id}` : "Piso");
         const syncTxt = d.synced
-          ? `Sincronizado con backend ✓ (Piso #${d.floor_id ?? "?"})`
-          : (d.sync_error ? `Solo local · ${d.sync_error}` : "Solo local (pendiente de sincronizar)");
+          ? `Sincronizado con backend ✓ (${floorTxt})`
+          : (d.sync_error ? `Pendiente · ${d.sync_error}` : "Pendiente de sincronizar");
         meta.textContent = `${d.filename} · ${dims} · ${syncTxt}`;
-        byId("gridCols").value = String(d.grid_cols);
-        byId("gridRows").value = String(d.grid_rows);
-        byId("zoneX").value = String(d.zone_x);
-        byId("zoneY").value = String(d.zone_y);
-        byId("zoneW").value = String(d.zone_w);
-        byId("zoneH").value = String(d.zone_h);
         pintarGrilla(d);
       }
 
@@ -233,17 +395,6 @@
         }
       }
 
-      async function authHeaders(extra = {}) {
-        const headers = { ...extra };
-        if (window.__sentinelUser && typeof window.__sentinelUser.getIdToken === "function") {
-          try {
-            const token = await window.__sentinelUser.getIdToken();
-            if (token) headers.Authorization = `Bearer ${token}`;
-          } catch (_) {}
-        }
-        return headers;
-      }
-
       async function subirArchivo(file) {
         if (!file) return;
         const name = (file.name || "").trim().toLowerCase();
@@ -255,12 +406,17 @@
           setMsg("La imagen debe pesar entre 1 B y 5 MB.", true);
           return;
         }
-        setMsg("Guardando plano en BD local…");
+        const headers = await authHeaders({
+          "Content-Type": "image/jpeg",
+          "X-Filename": file.name,
+        });
+        if (!headers.Authorization) {
+          setMsg("Inicia sesión para subir y sincronizar el plano con el frontend.", true);
+          fileInput.value = "";
+          return;
+        }
+        setMsg("Subiendo y sincronizando plano…");
         try {
-          const headers = await authHeaders({
-            "Content-Type": "image/jpeg",
-            "X-Filename": file.name,
-          });
           const r = await fetch("/api/plano", {
             method: "PUT",
             headers,
@@ -271,7 +427,7 @@
           aplicarPlano(data);
           setMsg(
             data.synced
-              ? "Plano guardado en BD local y sincronizado con el frontend grande."
+              ? "Plano sincronizado con el panel principal ✓"
               : (data.sync_error
                   ? `Guardado en BD local (pendiente sync: ${data.sync_error}).`
                   : "Guardado en BD local. Al registrar en /perfil se enviará automáticamente.")
@@ -283,17 +439,21 @@
         }
       }
 
-      async function sincronizarPlanoAuto() {
-        if (syncEnCurso) return;
+      async function sincronizarPlanoAuto(forzar = false) {
+        if (syncEnCurso || guardandoZona || dragMode !== null) return;
         const headers = await authHeaders();
-        if (!headers.Authorization) return;
-        if (ultimoEstadoPlano && ultimoEstadoPlano.has_plan && ultimoEstadoPlano.synced) return;
+        if (!headers.Authorization) {
+          if (ultimoEstadoPlano) actualizarResumen();
+          return;
+        }
         syncEnCurso = true;
         try {
           const r = await fetch("/api/plano/sincronizar", { method: "POST", headers });
           if (!r.ok) return;
           const data = await r.json().catch(() => null);
-          if (data) aplicarPlano(data);
+          if (data && dragMode === null && !guardandoZona) {
+            aplicarPlano(data);
+          }
         } catch (_) {
           // Si no hay red o el nodo aún no está registrado, se reintenta automáticamente después.
         } finally {
@@ -302,47 +462,47 @@
       }
 
       window.__sincronizarPlanoAuto = sincronizarPlanoAuto;
-      setInterval(sincronizarPlanoAuto, 30000);
+      window.__onSesionPlanoCambio = () => {
+        if (ultimoEstadoPlano) pintarGrilla(ultimoEstadoPlano);
+        sincronizarPlanoAuto(true);
+      };
+      setInterval(sincronizarPlanoAuto, 10000);
+      window.addEventListener("focus", () => sincronizarPlanoAuto(true));
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") sincronizarPlanoAuto(true);
+      });
 
-      byId("btnSubirPlanoVacio").addEventListener("click", () => fileInput.click());
+      btnSubirVacio.addEventListener("click", () => fileInput.click());
       btnCambiar.addEventListener("click", () => fileInput.click());
       fileInput.addEventListener("change", () => subirArchivo(fileInput.files[0]));
 
-      ["gridCols", "gridRows", "zoneX", "zoneY", "zoneW", "zoneH"].forEach((id) => {
-        byId(id).addEventListener("input", () => pintarGrilla(leerZonaInputs()));
-      });
-
-      byId("btnGuardarZona").addEventListener("click", async () => {
-        setMsg("Guardando zona…");
-        try {
-          const r = await fetch("/api/plano/zona", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(leerZonaInputs()),
-          });
-          const data = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
-          aplicarPlano(data);
-          setMsg("Zona guardada en la BD local.");
-        } catch (e) {
-          setMsg(e.message, true);
-        }
+      btnLimpiar.addEventListener("click", async () => {
+        if (selectedCells.size === 0 || guardandoZona) return;
+        selectedCells = new Set();
+        if (ultimoEstadoPlano) pintarGrilla(ultimoEstadoPlano);
+        await guardarCeldasSincronizadas();
       });
 
       btnEliminar.addEventListener("click", async () => {
-        if (!window.confirm("¿Eliminar el plano guardado en este bridge?")) return;
+        const headers = await authHeaders();
+        if (!headers.Authorization) {
+          setMsg("Inicia sesión para eliminar el plano sincronizado con el frontend.", true);
+          return;
+        }
+        if (!window.confirm("¿Eliminar el plano en este bridge y en el panel principal?")) return;
+        setMsg("Eliminando plano en ambos lados…");
         try {
-          const r = await fetch("/api/plano", { method: "DELETE" });
+          const r = await fetch("/api/plano", { method: "DELETE", headers });
           const data = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
           aplicarPlano(data);
-          setMsg("Plano eliminado.");
+          setMsg("Plano eliminado y sincronizado ✓");
         } catch (e) {
           setMsg(e.message, true);
         }
       });
 
-      cargarPlano().then(sincronizarPlanoAuto);
+      cargarPlano().then(() => sincronizarPlanoAuto(true));
     })();
   </script>
 
@@ -357,6 +517,9 @@
       window.__sentinelUser = null;
       $("entrar").hidden = false;
       $("perfil").hidden = true;
+      if (typeof window.__onSesionPlanoCambio === "function") {
+        window.__onSesionPlanoCambio();
+      }
     }
 
     function mostrarConSesion(user) {
@@ -364,8 +527,8 @@
       $("perfilInicial").textContent = inicialDe(user);
       $("entrar").hidden = true;
       $("perfil").hidden = false;
-      if (typeof window.__sincronizarPlanoAuto === "function") {
-        window.__sincronizarPlanoAuto();
+      if (typeof window.__onSesionPlanoCambio === "function") {
+        window.__onSesionPlanoCambio();
       }
     }
 

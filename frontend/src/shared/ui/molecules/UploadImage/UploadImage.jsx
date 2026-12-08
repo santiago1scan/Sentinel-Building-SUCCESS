@@ -26,6 +26,7 @@ function UploadImage({
   confirmDeleteWarning = null,
   readOnly = false,
   emptyMessage = "Sin imagen cargada",
+  imageVersion = 0,
   className = "",
 }) {
   const inputRef = useRef(null);
@@ -37,7 +38,7 @@ function UploadImage({
   // pendingAction: null | { type: "replace", file } | { type: "delete" }
   const [pendingAction, setPendingAction] = useState(null);
 
-  const src = useAuthImage(imageUrl, version);
+  const src = useAuthImage(imageUrl, version + imageVersion);
   const busy = uploading || deleting;
 
   async function executeUpload(file) {

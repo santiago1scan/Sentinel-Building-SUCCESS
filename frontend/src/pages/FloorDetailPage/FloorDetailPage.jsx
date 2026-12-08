@@ -35,15 +35,18 @@ function FloorDetailPage() {
   const { statusByNode } = useAlertedNodes();
   const [state, setState] = useState({ status: "loading" });
   const [activeZoneId, setActiveZoneId] = useState(null);
+  const [imageVersion, setImageVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      floorsService.getMap(floorId),
-      nodesService.list(),
-      alertsService.list({ limit: 200 }),
-    ])
-      .then(async ([mapData, allNodes, allAlerts]) => {
+
+    async function loadFloor({ silent = false } = {}) {
+      try {
+        const [mapData, allNodes, allAlerts] = await Promise.all([
+          floorsService.getMap(floorId),
+          nodesService.list(),
+          alertsService.list({ limit: 200 }),
+        ]);
         if (!active) return;
         const floor = mapData.floor ?? mapData;
         const building = floor.building_id
@@ -58,14 +61,29 @@ function FloorDetailPage() {
           (a) => nodeIds.has(a.node_id) || zoneIds.has(a.zone_id),
         );
         setState({ status: "ready", floor, building, zones, nodes, alerts });
-      })
-      .catch((error) => {
-        if (!active) return;
+        if (silent) setImageVersion((v) => v + 1);
+      } catch (error) {
+        if (!active || silent) return;
         const notFound = error instanceof ApiError && error.status === 404;
         setState({ status: notFound ? "notfound" : "error" });
-      });
+      }
+    }
+
+    loadFloor();
+
+    function handleFocus() {
+      loadFloor({ silent: true });
+    }
+    function handleVisibility() {
+      if (document.visibilityState === "visible") loadFloor({ silent: true });
+    }
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       active = false;
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [floorId]);
 
@@ -214,6 +232,7 @@ function FloorDetailPage() {
 
           <UploadImage
             imageUrl={floor.floorplan_url}
+            imageVersion={imageVersion}
             alt={`Plano de ${title}`}
             fit="contain"
             readOnly

@@ -92,6 +92,7 @@ class ServicioMallaVecinos:
         self._active_exclude: frozenset[str] = frozenset()
         self._used_nonces: set[str] = set()
         self._round_candidates: dict[str, NeighborInfo] = {}
+        self._neighbor_seen_mono: dict[str, float] = {}
         self._pending_acks: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
 
         self._retry_stop = threading.Event()
@@ -244,6 +245,7 @@ class ServicioMallaVecinos:
                 hops=hops,
             )
             self.neighbors[sender_node] = info
+            self._neighbor_seen_mono[sender_node] = time.monotonic()
             if sender_node not in self._active_exclude and hops is not None:
                 self._round_candidates[sender_node] = info
 
@@ -346,15 +348,18 @@ class ServicioMallaVecinos:
             return current >= self.next_retry_at
 
     def start_retry_loop(self, on_neighbor_found: Callable[[NeighborInfo], None] | None = None) -> None:
-        """Inicia un hilo en segundo plano que reintenta descubrir vecinos cada `retry_interval_s`."""
+        """Inicia un hilo en segundo plano que descubre y refresca vecinos cada `retry_interval_s`."""
         with self._lock:
             if self._retry_thread is not None and self._retry_thread.is_alive():
                 return
             self._retry_stop.clear()
 
             def _loop() -> None:
-                while not self._retry_stop.wait(self.retry_interval_s):
-                    if not self.channel.online or self._is_network_up():
+                first_wait = min(1.0, self.retry_interval_s)
+                wait_s = first_wait
+                while not self._retry_stop.wait(wait_s):
+                    wait_s = self.retry_interval_s
+                    if not self.channel.online or not self.channel.peers:
                         continue
                     neighbor = self.discover_connected_neighbor()
                     if neighbor is not None and on_neighbor_found is not None:
@@ -410,6 +415,13 @@ class ServicioMallaVecinos:
             self._used_nonces.add(nonce)
             self._active_nonce = None
             self._active_exclude = frozenset()
+            stale_ttl = max(3.0 * self.retry_interval_s, 30.0)
+            now_mono = time.monotonic()
+            for code in list(self.neighbors):
+                seen_at = self._neighbor_seen_mono.get(code)
+                if seen_at is not None and (now_mono - seen_at) > stale_ttl:
+                    self.neighbors.pop(code, None)
+                    self._neighbor_seen_mono.pop(code, None)
             candidates = [
                 candidate
                 for candidate in self._round_candidates.values()

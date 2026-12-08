@@ -24,13 +24,19 @@ def _exigir_conexion_backend(conectividad: ServicioConectividad) -> None:
         )
 
 
+class CeldaBody(BaseModel):
+    row: int = Field(..., ge=0, le=99)
+    col: int = Field(..., ge=0, le=99)
+
+
 class ZonaGrillaBody(BaseModel):
-    grid_cols: int = Field(..., ge=1, le=20)
-    grid_rows: int = Field(..., ge=1, le=20)
-    zone_x: int = Field(..., ge=0)
-    zone_y: int = Field(..., ge=0)
-    zone_w: int = Field(..., ge=1)
-    zone_h: int = Field(..., ge=1)
+    cells: list[CeldaBody] | None = None
+    grid_cols: int | None = Field(default=None, ge=1, le=100)
+    grid_rows: int | None = Field(default=None, ge=1, le=100)
+    zone_x: int | None = Field(default=None, ge=0)
+    zone_y: int | None = Field(default=None, ge=0)
+    zone_w: int | None = Field(default=None, ge=1)
+    zone_h: int | None = Field(default=None, ge=1)
 
 
 @router.get("")
@@ -98,12 +104,21 @@ def sincronizar_plano(
 
 @router.put("/zona")
 def guardar_zona(
+    request: Request,
     body: ZonaGrillaBody,
     plano: ServicioPlano = Depends(get_plano),
     conectividad: ServicioConectividad = Depends(get_conectividad),
 ) -> dict[str, Any]:
     _exigir_conexion_backend(conectividad)
+    bearer = _extraer_bearer(request)
     try:
+        if body.cells is not None:
+            return plano.guardar_celdas(
+                [{"row": c.row, "col": c.col} for c in body.cells],
+                bearer_token=bearer,
+            )
+        if None in (body.grid_cols, body.grid_rows, body.zone_x, body.zone_y, body.zone_w, body.zone_h):
+            raise ValueError("Debes enviar `cells` con las celdas seleccionadas de la zona.")
         return plano.guardar_zona(
             grid_cols=body.grid_cols,
             grid_rows=body.grid_rows,
@@ -112,15 +127,24 @@ def guardar_zona(
             zone_w=body.zone_w,
             zone_h=body.zone_h,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("")
 def eliminar_plano(
+    request: Request,
     plano: ServicioPlano = Depends(get_plano),
     conectividad: ServicioConectividad = Depends(get_conectividad),
 ) -> dict[str, Any]:
     _exigir_conexion_backend(conectividad)
-    eliminado = plano.eliminar()
+    bearer = _extraer_bearer(request)
+    try:
+        eliminado = plano.eliminar_sincronizado(bearer_token=bearer)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "deleted": eliminado, **plano.metadata()}

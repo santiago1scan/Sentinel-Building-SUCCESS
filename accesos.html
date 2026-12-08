@@ -3,30 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sentinel · Accesos</title>
+  <meta name="theme-color" content="#070b14">
+  <title>Sentinel Building · Accesos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f4f6f4;
-      --surface: #ffffff;
-      --text: #14201a;
-      --muted: #5b6b62;
-      --line: #d5ddd7;
-      --shadow: 0 6px 18px rgba(20, 32, 26, 0.08);
-      --ok: #15803d;
-      --off: #b45309;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0d120f;
-        --surface: #151d18;
-        --text: #eff3ed;
-        --muted: #96a79b;
-        --line: #35483b;
-        --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-        --ok: #4ade80;
-        --off: #fbbf24;
-      }
+      color-scheme: dark;
+      --bg: #070b14;
+      --midnight-950: #050811;
+      --surface: #0c1322;
+      --surface-2: #111b2e;
+      --text: #f1f5fb;
+      --muted: #9aa8c4;
+      --line: #1d2b48;
+      --line-strong: #334873;
+      --lime: #c8ff00;
+      --cobalt: #3b82f6;
+      --ok: #4ade80;
+      --off: #fbbf24;
+      --shadow: 0 14px 36px rgba(2, 6, 16, 0.55);
+      --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+      --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     }
 
     * { box-sizing: border-box; }
@@ -34,57 +33,126 @@
     body {
       margin: 0;
       min-height: 100vh;
-      background: var(--bg);
+      background:
+        radial-gradient(ellipse at 12% -6%, rgba(37, 99, 235, 0.22), transparent 36rem),
+        radial-gradient(ellipse at 88% 4%, rgba(200, 255, 0, 0.08), transparent 30rem),
+        var(--bg);
       color: var(--text);
-      font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      font: 15px/1.55 var(--font-sans);
+      -webkit-font-smoothing: antialiased;
     }
 
     main {
-      max-width: 980px;
+      max-width: 1060px;
       margin: 0 auto;
-      padding: 40px 16px 56px;
+      padding: 36px 18px 56px;
     }
 
-    header { margin-bottom: 28px; }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      padding: 18px 22px;
+      margin-bottom: 26px;
+      border: 1px solid rgba(241, 245, 251, 0.12);
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 95% 0%, rgba(37, 99, 235, 0.22), transparent 50%),
+        rgba(7, 11, 20, 0.78);
+      backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+    }
 
-    h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+    .brand-mark {
+      display: grid;
+      grid-template-columns: repeat(2, 10px);
+      grid-template-rows: repeat(2, 10px);
+      gap: 4px;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1px solid rgba(241, 245, 251, 0.14);
+      background: rgba(12, 19, 34, 0.92);
+      flex: 0 0 auto;
+    }
+    .brand-mark span { display: block; width: 10px; height: 10px; border-radius: 3px; background: var(--text); }
+    .brand-mark span.accent { background: var(--lime); box-shadow: 0 0 10px rgba(200, 255, 0, 0.5); }
 
-    .sub { margin: 4px 0 0; color: var(--muted); }
+    .eyebrow {
+      margin: 0 0 2px;
+      color: var(--lime);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
       gap: 16px;
     }
 
     .tile {
-      --accent: #2f855a;
+      --accent: #c8ff00;
       display: grid;
       gap: 10px;
       align-content: start;
       padding: 20px;
       border: 1px solid var(--line);
-      border-top: 6px solid var(--accent);
-      border-radius: 14px;
-      background: var(--surface);
+      border-top: 3px solid var(--accent);
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 92% 8%, rgba(37, 99, 235, 0.18), transparent 46%),
+        linear-gradient(165deg, #0c1322 0%, #070b14 100%);
       color: inherit;
       text-decoration: none;
       box-shadow: var(--shadow);
-      transition: transform 0.12s ease, border-color 0.12s ease;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
     }
 
     .tile:hover,
     .tile:focus-visible {
       transform: translateY(-3px);
       border-color: var(--accent);
+      box-shadow: 0 18px 40px rgba(2, 6, 16, 0.72);
       outline: none;
     }
 
-    .tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .tile:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 
-    .tile h2 { margin: 0; font-size: 20px; }
+    .tile-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
 
-    .tile p { margin: 0; color: var(--muted); font-size: 14px; }
+    .tile-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(241, 245, 251, 0.14);
+      background: rgba(5, 8, 17, 0.72);
+      color: var(--accent);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .tile h2 { margin: 0; font-family: var(--font-display); font-size: 19px; letter-spacing: -0.01em; }
+    .tile p { margin: 0; color: var(--muted); font-size: 13.5px; }
 
     .row {
       display: flex;
@@ -92,12 +160,14 @@
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 4px;
+      margin-top: 6px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(29, 43, 72, 0.75);
     }
 
     .url {
       font-family: ui-monospace, Consolas, monospace;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--accent);
       overflow-wrap: anywhere;
     }
@@ -106,34 +176,57 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
-      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(5, 8, 17, 0.7);
+      font-size: 12px;
+      font-weight: 700;
       color: var(--muted);
       white-space: nowrap;
     }
 
     .dot {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--muted);
     }
 
-    .status[data-state="up"] { color: var(--ok); }
-    .status[data-state="up"] .dot { background: var(--ok); }
-    .status[data-state="down"] { color: var(--off); }
+    .status[data-state="up"] { color: #86efac; border-color: rgba(74, 222, 128, 0.35); background: rgba(12, 44, 29, 0.75); }
+    .status[data-state="up"] .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .status[data-state="down"] { color: #fde68a; border-color: rgba(251, 191, 36, 0.35); background: rgba(54, 39, 6, 0.75); }
     .status[data-state="down"] .dot { background: var(--off); }
 
-    footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+    footer {
+      margin-top: 30px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
 
-    code { font-family: ui-monospace, Consolas, monospace; }
+    code {
+      font-family: ui-monospace, Consolas, monospace;
+      background: rgba(17, 27, 46, 0.85);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 6px;
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Sentinel Building</h1>
-      <p class="sub">Accesos directos a los servicios locales.</p>
+      <div class="brand-mark" aria-hidden="true">
+        <span></span><span></span><span></span><span class="accent"></span>
+      </div>
+      <div>
+        <p class="eyebrow">SUCCESS · Ecosistema local</p>
+        <h1>Sentinel Building</h1>
+        <p class="sub">Accesos directos a los frontends y servicios locales.</p>
+      </div>
     </header>
 
     <nav class="grid" id="grid" aria-label="Servicios"></nav>
@@ -145,31 +238,41 @@
   </main>
 
   <script>
-    // Para cambiar un puerto o añadir un acceso, edita esta lista.
     const SERVICES = [
       {
-        name: "Bridge",
-        url: "http://localhost:8766/",
-        accent: "#2b7a78",
-        text: "Lecturas del nodo, gráficas, login y registro del nodo.",
-      },
-      {
-        name: "Frontend",
+        name: "Frontend Principal",
+        tag: "Panel Web",
         url: "http://localhost:5173/",
-        accent: "#3b6fd4",
-        text: "Panel de React: edificios, nodos, alertas y métricas.",
+        accent: "#c8ff00",
+        text: "Panel React: edificios, edición de edificios y pisos, planos interactivos con zonas, alertas en vivo y trazabilidad con filtros y ordenamiento.",
       },
       {
-        name: "Simulador",
+        name: "Radar Brigadista",
+        tag: "Offline · LoRa",
+        url: "http://localhost:8993/",
+        accent: "#f87171",
+        text: "Mini-frontend offline (Service Worker) del receptor LoRa: proximidad RSSI/SNR, alertas inmediatas, estadísticas por zona con rango de fechas y mapa esquemático.",
+      },
+      {
+        name: "Bridge · Piso 1",
+        tag: "NODE-FLOOR-1",
+        url: "http://localhost:8766/",
+        accent: "#3b82f6",
+        text: "Lecturas del nodo Piso 1, gráficas SVG, plano local, estado de canales (REST, MQTT, LoRa Mesh, LoRa Brigadista) y registro.",
+      },
+      {
+        name: "Bridge · Piso 2",
+        tag: "NODE-FLOOR-2",
+        url: "http://localhost:8767/",
+        accent: "#60a5fa",
+        text: "Lecturas del nodo Piso 2, malla LoRa Mesh entre vecinos, modo relay y sincronización automática con el backend.",
+      },
+      {
+        name: "Simulador de Escenarios",
+        tag: "Control",
         url: "http://localhost:8790/",
-        accent: "#c05621",
-        text: "Panel de escenarios: fuego, sismo y falla de energía.",
-      },
-      {
-        name: "Beta",
-        url: "http://localhost:8782/",
-        accent: "#7c3aed",
-        text: "Simulación Beta: dos bridges, cola pendiente y respaldo LoRa.",
+        accent: "#fbbf24",
+        text: "Control de emergencias sintéticas: fuego, sismo, cortes de energía, apagón total, pérdida/intermitencia de red y sensores defectuosos.",
       },
     ];
 
@@ -198,7 +301,10 @@
       const row = make("div", "row");
       row.append(make("span", "url", service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")), status);
 
-      link.append(make("h2", null, service.name), make("p", null, service.text), row);
+      const head = make("div", "tile-head");
+      head.append(make("h2", null, service.name), make("span", "tile-tag", service.tag));
+
+      link.append(head, make("p", null, service.text), row);
       grid.append(link);
       return status;
     }
@@ -210,8 +316,6 @@
       status.lastChild.textContent = up ? "En línea" : "Sin respuesta";
     }
 
-    // no-cors: no podemos leer la respuesta, pero si el servidor contesta la promesa se cumple y si
-    // no hay nadie escuchando (conexión rechazada o tiempo agotado) se rechaza.
     async function check(service, status) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

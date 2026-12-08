@@ -1,16 +1,110 @@
-    :root { color-scheme: light dark; --fg: #1d1f23; --bg: #f5f6f8; --card: #fff; --muted: #6b7280; --accent: #2563eb; --err: #b91c1c; --ok: #15803d; }
-    @media (prefers-color-scheme: dark) { :root { --fg: #e5e7eb; --bg: #111418; --card: #1b1f25; --muted: #9ca3af; --accent: #60a5fa; --err: #f87171; --ok: #4ade80; } }
-    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-    main { max-width: 420px; margin: 10vh auto; padding: 0 16px; }
-    .card { background: var(--card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
-    h1 { font-size: 1.25rem; margin: 0 0 4px; }
-    p.sub { margin: 0 0 20px; color: var(--muted); font-size: .9rem; }
-    button { width: 100%; padding: 10px 14px; border: 0; border-radius: 8px; font-size: 1rem; cursor: pointer; background: var(--accent); color: #fff; }
-    button.secundario { background: transparent; color: var(--accent); border: 1px solid var(--accent); margin-top: 12px; }
-    button:disabled { opacity: .6; cursor: default; }
-    #estado { margin-top: 16px; font-size: .95rem; min-height: 1.2em; }
-    .err { color: var(--err); } .ok { color: var(--ok); }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 16px 0 0; font-size: .92rem; }
-    dt { color: var(--muted); } dd { margin: 0; word-break: break-all; }
-    [hidden] { display: none !important; }
-p.sub.volver { margin: 16px 0 0; }
+:root {
+  color-scheme: dark;
+  --fg: #f1f5fb;
+  --bg: #070b14;
+  --card: #0c1322;
+  --line: #1d2b48;
+  --muted: #9aa8c4;
+  --accent: #c8ff00;
+  --accent-hover: #d8ff47;
+  --on-accent: #070b14;
+  --cobalt: #3b82f6;
+  --err: #f87171;
+  --ok: #4ade80;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(ellipse at 18% 8%, rgba(37, 99, 235, 0.24), transparent 44%),
+    radial-gradient(ellipse at 85% 90%, rgba(200, 255, 0, 0.08), transparent 36%),
+    var(--bg);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+}
+
+main { width: 100%; max-width: 440px; margin: 0 auto; }
+
+.card {
+  background:
+    radial-gradient(circle at 92% 8%, rgba(37, 99, 235, 0.22), transparent 50%),
+    linear-gradient(165deg, #0c1322 0%, #070b14 100%);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 28px;
+  box-shadow: 0 22px 54px rgba(2, 6, 16, 0.65);
+}
+
+h1 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+}
+
+p.sub { margin: 0 0 22px; color: var(--muted); font-size: 0.9rem; }
+p.sub a { color: var(--accent); text-decoration: none; font-weight: 600; }
+p.sub a:hover { text-decoration: underline; }
+
+button {
+  width: 100%;
+  padding: 12px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 8px 26px rgba(200, 255, 0, 0.22);
+  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 30px rgba(200, 255, 0, 0.32);
+}
+
+button.secundario {
+  background: rgba(17, 27, 46, 0.85);
+  color: var(--fg);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  box-shadow: none;
+  margin-top: 12px;
+}
+
+button.secundario:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: var(--cobalt);
+  box-shadow: none;
+}
+
+button:disabled { opacity: 0.55; cursor: default; transform: none; }
+
+#estado { margin-top: 16px; font-size: 0.92rem; min-height: 1.2em; }
+.err { color: var(--err); }
+.ok { color: var(--ok); }
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+dt { color: var(--muted); }
+dd { margin: 0; word-break: break-all; text-align: right; font-weight: 600; }
+
+[hidden] { display: none !important; }
+p.sub.volver { margin: 20px 0 0; }

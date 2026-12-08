@@ -78,6 +78,7 @@ class VirtualLoRaMeshChannel:
         on_rejected: Callable[[dict[str, Any] | None, tuple[str, int], str], None] | None = None,
         loss_rate: float = 0.0,
         simulated_delay_ms: tuple[int, int] = (0, 0),
+        fixed_rssi_dbm: float = -78.0,
     ) -> None:
         if not 0.0 <= loss_rate <= 1.0:
             raise ValueError("loss_rate debe estar entre 0 y 1")
@@ -88,6 +89,7 @@ class VirtualLoRaMeshChannel:
         self.on_rejected = on_rejected
         self.loss_rate = loss_rate
         self.simulated_delay_ms = simulated_delay_ms
+        self.fixed_rssi_dbm = round(float(fixed_rssi_dbm), 1)
         self.online = True
 
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -155,7 +157,7 @@ class VirtualLoRaMeshChannel:
                     self.on_rejected(parsed, sender_addr, reason)
                 continue
 
-            rssi_dbm = round(random.uniform(-102.0, -68.0), 1)
+            rssi_dbm = self.fixed_rssi_dbm
             try:
                 self.on_message(parsed, sender_addr, rssi_dbm)
             except Exception:

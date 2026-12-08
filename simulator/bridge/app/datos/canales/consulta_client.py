@@ -147,3 +147,76 @@ class ConsultaClient:
             raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
         except (OSError, urllib.error.URLError) as exc:
             raise ConsultaError(None, str(exc)) from exc
+
+    def obtener_mapa_piso(self, floor_id: int, bearer_token: str) -> dict[str, Any]:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/floors/{int(floor_id)}/map",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                return json.loads(respuesta.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def actualizar_celdas_zona(
+        self,
+        zone_id: int,
+        cells: list[dict[str, int]],
+        bearer_token: str,
+    ) -> dict[str, Any]:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/zones/{int(zone_id)}/grid-cells",
+            data=json.dumps({"cells": cells}).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {bearer_token}",
+                "Content-Type": "application/json",
+            },
+            method="PUT",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                return json.loads(respuesta.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def limpiar_celdas_zona(self, zone_id: int, bearer_token: str) -> None:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/zones/{int(zone_id)}/grid-cells",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="DELETE",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout):
+                return None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def eliminar_plano_piso(self, floor_id: int, bearer_token: str) -> None:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/floors/{int(floor_id)}/floorplan",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="DELETE",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout):
+                return None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError) as exc:
+            raise ConsultaError(None, str(exc)) from exc

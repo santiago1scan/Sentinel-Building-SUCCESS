@@ -136,10 +136,9 @@ class BrigadistService:
         if node in self._simulated_signals:
             base_rssi, base_snr = self._simulated_signals[node]
             return round(base_rssi, 1), round(base_snr, 1)
-        base_rssi = _DEFAULT_RSSI_BY_NODE.get(node, -88.0)
-        sim_rssi = round(base_rssi + random.uniform(-2.0, 2.0), 1)
-        sim_snr = round(max(-6.0, min(11.0, (sim_rssi + 112.0) * 0.22 + random.uniform(-0.8, 0.8))), 1)
-        return sim_rssi, sim_snr
+        base_rssi = round(float(_DEFAULT_RSSI_BY_NODE.get(node, -88.0)), 1)
+        base_snr = round(max(-6.0, min(11.0, (base_rssi + 112.0) * 0.22)), 1)
+        return base_rssi, base_snr
 
     def set_simulated_signal(
         self,

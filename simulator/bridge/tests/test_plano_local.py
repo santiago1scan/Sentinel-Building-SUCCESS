@@ -138,6 +138,101 @@ class PlanoLocalTest(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_bidirectional_map_cells_and_delete_sync(self) -> None:
+        img = _fake_jpeg(1920, 1080)
+
+        class _FullFakeConsulta:
+            configurado = True
+
+            def __init__(self) -> None:
+                self.floorplan_url: str | None = "/floors/1/floorplan"
+                self.remote_img: bytes | None = img
+                self.grid_rows = 16
+                self.grid_cols = 20
+                self.zones = [
+                    {
+                        "zone_id": 1,
+                        "name": "Zona piso 1",
+                        "grid_cells": [{"row": 2, "col": 2}, {"row": 2, "col": 3}],
+                    },
+                    {
+                        "zone_id": 9,
+                        "name": "Zona vecina",
+                        "grid_cells": [{"row": 0, "col": 0}],
+                    },
+                ]
+                self.deleted = False
+
+            def obtener_zona(self, zone_id: int, _token: str) -> dict:
+                return {"zone_id": zone_id, "floor_id": 1, "name": "Zona piso 1"}
+
+            def obtener_mapa_piso(self, floor_id: int, _token: str) -> dict:
+                return {
+                    "floor": {
+                        "floor_id": floor_id,
+                        "name": "Piso 1",
+                        "grid_rows": self.grid_rows,
+                        "grid_cols": self.grid_cols,
+                        "floorplan_url": self.floorplan_url,
+                    },
+                    "zones": self.zones,
+                }
+
+            def descargar_plano_piso(self, _floor_id: int, _token: str) -> bytes | None:
+                return self.remote_img
+
+            def actualizar_celdas_zona(self, zone_id: int, cells: list[dict[str, int]], _token: str) -> dict:
+                for z in self.zones:
+                    if z["zone_id"] == zone_id:
+                        z["grid_cells"] = cells
+                        return z
+                raise AssertionError("zone not found")
+
+            def limpiar_celdas_zona(self, zone_id: int, _token: str) -> None:
+                for z in self.zones:
+                    if z["zone_id"] == zone_id:
+                        z["grid_cells"] = []
+
+            def eliminar_plano_piso(self, _floor_id: int, _token: str) -> None:
+                self.deleted = True
+                self.floorplan_url = None
+                self.remote_img = None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(Path(tmp) / "bridge_local.db")
+            reg_repo = RegistroRepo(db)
+            reg_repo.guardar_solicitud(
+                codigo="NODE-FLOOR-1", registration_id="r1", poll_secret="s1",
+                nombre="Piso 1", building_id=1, zone_id=1, expires_at=None,
+            )
+            consulta = _FullFakeConsulta()
+            svc = ServicioPlano(PlanoRepo(db), "NODE-FLOOR-1", consulta=consulta, registro_repo=reg_repo)
+            try:
+                # 1) Pull trae imagen, grilla 16x20, celdas propias y otras zonas.
+                pulled = svc.sincronizar("fb-token")
+                self.assertTrue(pulled["has_plan"])
+                self.assertEqual((pulled["grid_cols"], pulled["grid_rows"]), (20, 16))
+                self.assertEqual(pulled["grid_cells"], [{"row": 2, "col": 2}, {"row": 2, "col": 3}])
+                self.assertEqual(len(pulled["other_zones"]), 1)
+                self.assertEqual(pulled["other_zones"][0]["name"], "Zona vecina")
+                self.assertEqual((pulled["zone_x"], pulled["zone_y"], pulled["zone_w"], pulled["zone_h"]), (2, 2, 2, 1))
+
+                # 2) Editar celdas desde el bridge sincroniza inmediatamente hacia consulta y SQLite.
+                updated = svc.guardar_celdas(
+                    [{"row": 4, "col": 5}, {"row": 5, "col": 6}],
+                    bearer_token="fb-token",
+                )
+                self.assertEqual(consulta.zones[0]["grid_cells"], [{"row": 4, "col": 5}, {"row": 5, "col": 6}])
+                self.assertEqual(updated["grid_cells"], [{"row": 4, "col": 5}, {"row": 5, "col": 6}])
+                self.assertEqual((updated["zone_x"], updated["zone_y"], updated["zone_w"], updated["zone_h"]), (5, 4, 2, 2))
+
+                # 3) Eliminar desde el bridge elimina también en consulta.
+                self.assertTrue(svc.eliminar_sincronizado(bearer_token="fb-token"))
+                self.assertTrue(consulta.deleted)
+                self.assertFalse(svc.metadata()["has_plan"])
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

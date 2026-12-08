@@ -9,6 +9,8 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.js",
+    "test:integration:docker": "RUN_DOCKER_INTEGRATION=1 vitest run --config vitest.integration.config.js tests/integration/bridge3Registration.docker.integration.test.jsx",
     "preview": "vite preview"
   },
   "dependencies": {
