@@ -1,5 +1,6 @@
 from fastapi import Request
 
+from app.negocio.catalogo_sensores import ServicioCatalogoSensores
 from app.negocio.conectividad import ServicioConectividad
 from app.negocio.graficas import ServicioGraficas
 from app.negocio.ingesta import ServicioIngesta
@@ -25,3 +26,7 @@ def get_conectividad(request: Request) -> ServicioConectividad:
 
 def get_plano(request: Request) -> ServicioPlano:
     return request.app.state.contenedor.plano
+
+
+def get_catalogo_sensores(request: Request) -> ServicioCatalogoSensores:
+    return request.app.state.contenedor.catalogo_sensores

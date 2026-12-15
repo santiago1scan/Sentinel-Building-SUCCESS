@@ -241,7 +241,6 @@ function MetricDetailPage() {
             series={group.series}
             unit={unit}
             band={band}
-            xRange={{ min: appliedRange.fromMs, max: appliedRange.toMs }}
             title={`Lecturas de ${title}`}
           />
         ) : (

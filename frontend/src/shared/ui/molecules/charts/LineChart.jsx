@@ -17,6 +17,8 @@ const formatTime = (ms) =>
   new Date(ms).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const formatHour = (ms) =>
   new Date(ms).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+const formatHourSeconds = (ms) =>
+  new Date(ms).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const formatNumber = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(2));
 
 /**
@@ -34,9 +36,14 @@ function LineChart({ series, unit = "", band = null, xRange = null, incidentStar
   let xMin = xRange?.min ?? Math.min(...points.map((p) => p.x));
   let xMax = xRange?.max ?? Math.max(...points.map((p) => p.x));
   if (xMin >= xMax) {
-    xMin -= 30 * 60_000;
-    xMax += 30 * 60_000;
+    xMin -= 5 * 60_000;
+    xMax += 5 * 60_000;
+  } else if (!xRange) {
+    const xPad = (xMax - xMin) * 0.02;
+    xMin -= xPad;
+    xMax += xPad;
   }
+  const veryShortSpan = xMax - xMin <= 15 * 60_000;
   const shortSpan = xMax - xMin <= 24 * 60 * 60_000;
   const ys = points.map((p) => p.y);
   if (band) ys.push(band.min ?? Infinity, band.max ?? -Infinity);
@@ -99,7 +106,7 @@ function LineChart({ series, unit = "", band = null, xRange = null, incidentStar
         ))}
         {xTicks.map((tick) => (
           <text key={tick} className={styles.tick} x={px(tick)} y={H - 8} textAnchor="middle">
-            {shortSpan ? formatHour(tick) : formatTime(tick)}
+            {veryShortSpan ? formatHourSeconds(tick) : shortSpan ? formatHour(tick) : formatTime(tick)}
           </text>
         ))}
 

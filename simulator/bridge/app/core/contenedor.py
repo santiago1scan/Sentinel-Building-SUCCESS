@@ -15,6 +15,7 @@ from app.datos.repositorios.outbox_repo import OutboxRepo
 from app.datos.repositorios.plano_repo import PlanoRepo
 from app.datos.repositorios.registro_repo import RegistroRepo
 from app.negocio.catalogo import cargar_catalogo
+from app.negocio.catalogo_sensores import ServicioCatalogoSensores
 from app.negocio.conectividad import ServicioConectividad
 from app.negocio.drenaje import Drenador
 from app.negocio.entrega import Entregador
@@ -35,6 +36,7 @@ class Contenedor:
     registro: ServicioRegistro
     conectividad: ServicioConectividad
     plano: ServicioPlano
+    catalogo_sensores: ServicioCatalogoSensores
     malla: ServicioMallaVecinos | None = None
     brigadista: ColaLoraBrigadista | None = None
     drenador: Drenador | None = None
@@ -129,8 +131,9 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         esquema_plano=plano.esquema_lora,
     )
     entregador_ref[0] = entregador
+    lecturas_repo = LecturasRepo(db)
     ingesta = ServicioIngesta(
-        lecturas=LecturasRepo(db),
+        lecturas=lecturas_repo,
         outbox=outbox,
         bitacora=bitacora,
         entregador=entregador,
@@ -139,6 +142,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         intervalo_s=ajustes.interval,
     )
     graficas = ServicioGraficas(GraficasRepo(db), nodo)
+    catalogo_sensores = ServicioCatalogoSensores(consulta_client)
     registro = ServicioRegistro(
         repo=registro_repo,
         consulta=consulta_client,
@@ -146,6 +150,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         codigo_nodo=nodo,
         aplicar_credencial=aplicar_credencial,
         tiene_token=lambda codigo: codigo in tokens,
+        lecturas=lecturas_repo,
     )
 
     malla_ref: list[ServicioMallaVecinos | None] = [None]
@@ -193,6 +198,7 @@ def crear_contenedor(ajustes: Settings) -> Contenedor:
         registro=registro,
         conectividad=conectividad,
         plano=plano,
+        catalogo_sensores=catalogo_sensores,
         malla=malla,
         brigadista=brigadista,
         drenador=drenador,

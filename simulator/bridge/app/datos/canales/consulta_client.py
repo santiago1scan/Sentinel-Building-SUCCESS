@@ -46,14 +46,58 @@ class ConsultaClient:
     def configurado(self) -> bool:
         return bool(self.base_url)
 
-    def solicitar_registro(self, codigo: str, nombre: str, building_id: int,
-                           zone_id: int) -> dict[str, Any]:
+    def solicitar_registro(
+        self,
+        codigo: str,
+        nombre: str,
+        building_id: int,
+        zone_id: int,
+        sensores: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        cuerpo_envio: dict[str, Any] = {
+            "code": codigo,
+            "name": nombre,
+            "building_id": building_id,
+            "zone_id": zone_id,
+        }
+        if sensores:
+            cuerpo_envio["sensors"] = sensores
         peticion = urllib.request.Request(
             self.base_url + "/registrations",
-            data=json.dumps({"code": codigo, "name": nombre,
-                             "building_id": building_id, "zone_id": zone_id}).encode("utf-8"),
+            data=json.dumps(cuerpo_envio).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                return json.loads(respuesta.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def listar_tipos_sensor(self, bearer_token: str) -> list[dict[str, Any]]:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/sensor-types",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:
+                datos = json.loads(respuesta.read().decode("utf-8"))
+                return datos if isinstance(datos, list) else []
+        except urllib.error.HTTPError as exc:
+            estado, cuerpo = _leer_error(exc)
+            raise ConsultaError(estado, _mensaje(cuerpo) or f"Consulta respondió {estado}") from exc
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            raise ConsultaError(None, str(exc)) from exc
+
+    def obtener_tipo_sensor(self, sensor_type_id: int, bearer_token: str) -> dict[str, Any]:
+        peticion = urllib.request.Request(
+            f"{self.base_url}/sensor-types/{int(sensor_type_id)}",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            method="GET",
         )
         try:
             with urllib.request.urlopen(peticion, timeout=self.timeout) as respuesta:

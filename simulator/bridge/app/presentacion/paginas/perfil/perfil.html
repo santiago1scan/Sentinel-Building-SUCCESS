@@ -34,6 +34,7 @@
 
       <dl class="datos">
         <dt>Código del nodo</dt><dd id="nodoCodigo">—</dd>
+        <dt>Sensores detectados</dt><dd id="sensoresDetectados">—</dd>
         <dt>Solicitud</dt><dd id="solicitudId">—</dd>
         <dt>Vence</dt><dd id="solicitudVence">—</dd>
       </dl>
@@ -150,6 +151,27 @@
       $("ultima").textContent = "Última consulta: " + new Date().toLocaleTimeString();
     }
 
+    async function refrescarSensores() {
+      try {
+        const r = await api("GET", "/api/registro/sensores");
+        if (!r.ok) {
+          $("sensoresDetectados").textContent = "No disponibles";
+          return;
+        }
+        const lista = Array.isArray(r.datos.sensores) ? r.datos.sensores : [];
+        if (lista.length === 0) {
+          $("sensoresDetectados").textContent = "Sin lecturas aún (espera a que el simulador envíe datos)";
+          return;
+        }
+        const resumen = lista
+          .map((s) => (s.sensor_type_id ? `${s.code} (${s.sensor_model})` : `${s.code} (${s.sensor_model || "?"} — sin tipo)`))
+          .join(", ");
+        $("sensoresDetectados").textContent = resumen;
+      } catch (e) {
+        $("sensoresDetectados").textContent = "No disponibles";
+      }
+    }
+
     async function refrescarRegistro() {
       try {
         const r = await api("GET", "/api/registro");
@@ -200,6 +222,7 @@
           usuario = user;
           mostrarCuenta(user);
           refrescarRegistro();
+          refrescarSensores();
         });
       } catch (e) {
         location.replace("/login");

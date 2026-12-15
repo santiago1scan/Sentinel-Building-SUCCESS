@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from app.datos.canales.consulta_client import ConsultaClient, ConsultaError
 from app.datos.repositorios.bitacora_repo import BitacoraRepo
+from app.datos.repositorios.lecturas_repo import LecturasRepo
 from app.datos.repositorios.registro_repo import RegistroRepo
 
 _CAMPOS_PUBLICOS = ("registration_id", "name", "building_id", "zone_id", "status", "detail",
@@ -46,6 +47,7 @@ class ServicioRegistro:
         codigo_nodo: str,
         aplicar_credencial: Callable[[str, str], None],
         tiene_token: Callable[[str], bool],
+        lecturas: LecturasRepo | None = None,
     ) -> None:
         self._repo = repo
         self._consulta = consulta
@@ -53,6 +55,7 @@ class ServicioRegistro:
         self._codigo = codigo_nodo
         self._aplicar = aplicar_credencial
         self._tiene_token = tiene_token
+        self._lecturas = lecturas
         # Dos pestañas consultando a la vez: solo una recoge el token (se entrega una sola vez).
         self._candado = threading.Lock()
 
@@ -66,7 +69,51 @@ class ServicioRegistro:
             "registro": None if fila is None else {campo: fila[campo] for campo in _CAMPOS_PUBLICOS},
         }
 
-    def solicitar(self, nombre: str, building_id: int, zone_id: int) -> dict[str, Any]:
+    def sensores_detectados(self, token: str) -> dict[str, Any]:
+        """Sensores que ya enviaron lecturas a este nodo, cruzados con el catálogo de consulta."""
+        if not self._consulta.configurado:
+            raise RegistroError(503, "El bridge no tiene configurada la URL de consulta "
+                                     "(SENTINEL_CONSULTA_URL).")
+        detectados = self._lecturas.sensores_del_nodo(self._codigo) if self._lecturas is not None else []
+        if not detectados:
+            return {"nodo": self._codigo, "listos": False, "sensores": [], "sin_tipo": []}
+
+        try:
+            tipos = self._consulta.listar_tipos_sensor(token)
+        except ConsultaError as exc:
+            estado = exc.estado if exc.estado in (401, 403) else 502
+            detalle = exc.mensaje if estado != 502 else f"No se pudo consultar el catálogo de sensores: {exc.mensaje}"
+            raise RegistroError(estado, detalle) from exc
+
+        por_nombre: dict[str, int] = {}
+        for tipo in tipos:
+            nombre_tipo = str(tipo.get("name") or "").strip().upper()
+            tipo_id = tipo.get("sensor_type_id")
+            if nombre_tipo and isinstance(tipo_id, int):
+                por_nombre[nombre_tipo] = tipo_id
+
+        sensores: list[dict[str, Any]] = []
+        sin_tipo: list[str] = []
+        for s in detectados:
+            modelo = s["sensor_model"]
+            tipo_id = por_nombre.get(modelo.upper()) if modelo else None
+            if tipo_id is None:
+                sin_tipo.append(modelo or s["code"])
+            sensores.append({
+                "code": s["code"],
+                "sensor_model": modelo,
+                "sensor_type": s["sensor_type"],
+                "sensor_type_id": tipo_id,
+            })
+
+        return {
+            "nodo": self._codigo,
+            "listos": bool(sensores) and not sin_tipo,
+            "sensores": sensores,
+            "sin_tipo": sorted(set(sin_tipo)),
+        }
+
+    def solicitar(self, nombre: str, building_id: int, zone_id: int, token: str = "") -> dict[str, Any]:
         if not self._consulta.configurado:
             raise RegistroError(503, "El bridge no tiene configurada la URL de consulta "
                                      "(SENTINEL_CONSULTA_URL).")
@@ -76,9 +123,29 @@ class ServicioRegistro:
             actual = self._repo.obtener(self._codigo)
             if actual is not None and actual["status"] == "pending":
                 raise RegistroError(409, "Ya hay una solicitud pendiente de aprobación.")
+
+            sensores_envio: list[dict[str, Any]] | None = None
+            if self._lecturas is not None:
+                resumen = self.sensores_detectados(token)
+                if not resumen["sensores"]:
+                    raise RegistroError(
+                        409,
+                        "Todavía no hay lecturas de sensores de este nodo; espera a que lleguen para registrarlo.",
+                    )
+                if resumen["sin_tipo"]:
+                    modelos = ", ".join(resumen["sin_tipo"])
+                    raise RegistroError(
+                        422,
+                        f"Hay modelos de sensor que no existen en el catálogo de consulta: {modelos}",
+                    )
+                sensores_envio = [
+                    {"code": s["code"], "sensor_type_id": s["sensor_type_id"]}
+                    for s in resumen["sensores"]
+                ]
+
             try:
                 respuesta = self._consulta.solicitar_registro(
-                    self._codigo, nombre, building_id, zone_id)
+                    self._codigo, nombre, building_id, zone_id, sensores=sensores_envio)
                 registration_id = respuesta["registration_id"]
                 poll_secret = respuesta["poll_secret"]
             except ConsultaError as exc:

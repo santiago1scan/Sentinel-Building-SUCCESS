@@ -14,6 +14,7 @@ import { groupReadings, markAffected } from "../../sensorMetrics";
 import styles from "./SensorMetrics.module.css";
 
 const RANGES = [
+  { key: "15m", label: "Últimos 15 min", ms: 15 * 60_000 },
   { key: "1h", label: "Última hora", ms: 60 * 60_000 },
   { key: "24h", label: "Últimas 24 horas", ms: 24 * 60 * 60_000 },
 ];
@@ -92,7 +93,7 @@ function sensorGroupKey(sensor, typeById) {
  *      movimiento, energía) y solicita sus lecturas únicamente cuando el usuario los despliega.
  */
 function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], alerts = [], now }) {
-  const [rangeKey, setRangeKey] = useState("24h");
+  const [rangeKey, setRangeKey] = useState("1h");
   const range = RANGES.find((r) => r.key === rangeKey) ?? RANGES[1];
 
   const [fallbackNow] = useState(() => Date.now());
@@ -313,7 +314,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
         ) : (
           <div className={styles.grid}>
             {preloadedGroups.map((group) => (
-              <MetricChartCard key={group.key} group={group} xRange={xRange} nodeId={nodeId} />
+              <MetricChartCard key={group.key} group={group} nodeId={nodeId} />
             ))}
           </div>
         )
@@ -333,7 +334,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
               ) : (
                 <div className={styles.grid}>
                   {alertedCharts.map((group) => (
-                    <MetricChartCard key={group.key} group={group} xRange={xRange} nodeId={nodeId} />
+                    <MetricChartCard key={group.key} group={group} nodeId={nodeId} />
                   ))}
                 </div>
               )}
@@ -401,7 +402,7 @@ function SensorMetrics({ nodeId, readings = [], sensors = [], sensorTypes = [], 
                       ) : (
                         <div className={styles.grid}>
                           {charts.map((chart) => (
-                            <MetricChartCard key={chart.key} group={chart} xRange={xRange} nodeId={nodeId} />
+                            <MetricChartCard key={chart.key} group={chart} nodeId={nodeId} />
                           ))}
                         </div>
                       )}

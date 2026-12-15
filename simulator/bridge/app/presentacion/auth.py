@@ -30,6 +30,14 @@ def get_firebase_verifier() -> FirebaseVerifier | None:
     )
 
 
+def get_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> str:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="Missing bearer token")
+    return credentials.credentials
+
+
 async def require_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> FirebaseUser:

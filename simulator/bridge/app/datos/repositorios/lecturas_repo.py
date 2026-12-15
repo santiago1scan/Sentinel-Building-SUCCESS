@@ -47,3 +47,34 @@ class LecturasRepo:
     def count(self) -> int:
         with self._db.lock:
             return self._db.con.execute("SELECT COUNT(*) FROM raw_reading").fetchone()[0]
+
+    def sensores_del_nodo(self, node_id: str) -> list[dict[str, str]]:
+        """Sensores distintos que ya enviaron al menos una lectura para este nodo."""
+        with self._db.lock:
+            filas = self._db.con.execute(
+                """SELECT r.sensor_id, r.sensor_type, r.payload_json
+                FROM raw_reading r
+                INNER JOIN (
+                    SELECT sensor_id, MAX(rowid) AS ultimo
+                    FROM raw_reading
+                    WHERE node_id = ?
+                    GROUP BY sensor_id
+                ) u ON r.rowid = u.ultimo
+                ORDER BY r.sensor_id""",
+                (node_id,),
+            ).fetchall()
+        resultado: list[dict[str, str]] = []
+        for sensor_id, sensor_type, payload_json in filas:
+            modelo = ""
+            try:
+                datos = json.loads(payload_json)
+                if isinstance(datos, dict):
+                    modelo = str(datos.get("sensor_model") or "").strip()
+            except ValueError:
+                pass
+            resultado.append({
+                "code": sensor_id,
+                "sensor_type": sensor_type,
+                "sensor_model": modelo,
+            })
+        return resultado

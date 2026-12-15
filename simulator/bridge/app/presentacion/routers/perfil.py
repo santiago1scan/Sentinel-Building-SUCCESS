@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse
 from app.core.firebase_auth import FirebaseUser
 from app.negocio.plano import ServicioPlano
 from app.negocio.registro_nodo import RegistroError, ServicioRegistro
-from app.presentacion.auth import require_user
+from app.presentacion.auth import get_token, require_user
 from app.presentacion.dependencias import get_plano, get_registro
 from app.presentacion.plantillas import plantillas
 from app.presentacion.schemas import RegistroIn
@@ -42,6 +42,19 @@ def _extraer_bearer(request: Request) -> str | None:
     return None
 
 
+@router.get("/api/registro/sensores")
+def sensores_registro(
+    _usuario: FirebaseUser = Depends(require_user),
+    token: str = Depends(get_token),
+    registro: ServicioRegistro = Depends(get_registro),
+) -> dict[str, Any]:
+    """Sensores que ya enviaron lecturas a este nodo, con su tipo resuelto en consulta."""
+    try:
+        return registro.sensores_detectados(token)
+    except RegistroError as exc:
+        raise HTTPException(status_code=exc.estado_http, detail=exc.mensaje) from exc
+
+
 @router.post("/api/registro", status_code=202)
 def solicitar_registro(
     request: Request,
@@ -50,11 +63,13 @@ def solicitar_registro(
     registro: ServicioRegistro = Depends(get_registro),
     plano: ServicioPlano = Depends(get_plano),
 ) -> dict[str, Any]:
+    bearer = _extraer_bearer(request) or ""
     try:
-        resultado = registro.solicitar(cuerpo.name.strip(), cuerpo.building_id, cuerpo.zone_id)
+        resultado = registro.solicitar(
+            cuerpo.name.strip(), cuerpo.building_id, cuerpo.zone_id, token=bearer
+        )
     except RegistroError as exc:
         raise HTTPException(status_code=exc.estado_http, detail=exc.mensaje) from exc
-    bearer = _extraer_bearer(request)
     if bearer and plano.metadata()["has_plan"]:
         resultado = {
             **resultado,
